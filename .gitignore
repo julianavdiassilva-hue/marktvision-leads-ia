@@ -5,11 +5,11 @@ node_modules
 *.log
 coverage
 test-results
-storage/
+/storage/
 next-env.d.ts
 tsconfig.tsbuildinfo
-backup/
+/backup/
 docs/teste-import.*
-logs/
+/logs/
 ENDERECOS.txt
-backups/
+/backups/

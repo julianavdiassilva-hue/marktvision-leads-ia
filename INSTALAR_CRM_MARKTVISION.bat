@@ -40,6 +40,7 @@ if errorlevel 1 (
 )
 
 echo  [2/3] Extraindo para %DESTINO%...
+if exist "%PASTA%\infra\backup\backup-loop.sh\" rmdir /s /q "%PASTA%\infra\backup\backup-loop.sh"
 if not exist "%DESTINO%" mkdir "%DESTINO%"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Expand-Archive -LiteralPath '%ZIP%' -DestinationPath '%DESTINO%' -Force; exit 0 } catch { Write-Host ('  ' + $_.Exception.Message); exit 1 }"
 if errorlevel 1 (

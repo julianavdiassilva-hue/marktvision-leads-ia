@@ -54,7 +54,9 @@ function Perfis {
   if ($e["AI_LOCAL"] -eq "sim") { $p += @("--profile", "ia-local") }
   return $p
 }
-function Compose { param([Parameter(ValueFromRemainingArguments = $true)]$Args2) $p = Perfis; & docker compose @p @Args2; if ($LASTEXITCODE -ne 0) { throw "Falha no comando: docker compose $Args2" } }
+# Funcao simples (sem param/[Parameter]): assim "-d" chega intacto ao docker compose.
+# (Com [Parameter], o PowerShell interpretava "-d" como o parametro comum -Debug e o "up" ficava preso na tela.)
+function Compose { $p = Perfis; $a = @($args); & docker compose @p @a; if ($LASTEXITCODE -ne 0) { throw "Falha no comando: docker compose $a" } }
 
 function Aguardar-App {
   $porta = (Ler-Env)["APP_PORT"]; if (-not $porta) { $porta = "3000" }
@@ -187,6 +189,11 @@ function Liberar-Firewall {
   catch { Aviso "Firewall nao configurado (permissao negada). Os vendedores da rede local podem nao conseguir acessar." }
 }
 
+function Corrigir-Montagens {
+  # Versoes anteriores nao incluiam infra\backup\backup-loop.sh: o Docker criou uma PASTA com esse nome.
+  $alvo = Join-Path $Raiz "infra\backup\backup-loop.sh"
+  if (Test-Path $alvo -PathType Container) { Remove-Item $alvo -Recurse -Force -ErrorAction SilentlyContinue; Info "Corrigida a pasta criada por engano no lugar do script de backup." }
+}
 function Instalar {
   Titulo "Verificando pre-requisitos"
   if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Aviso "winget nao encontrado: instale manualmente Git e Docker Desktop (links no MANUAL)." }
@@ -210,6 +217,7 @@ function Instalar {
     else { git reset -q origin/main; git branch -q -M main; git branch -q --set-upstream-to=origin/main main }
   }
   Titulo "Configuracao"
+  Corrigir-Montagens
   Criar-Env
   Titulo "Montando o sistema (a primeira vez leva de 5 a 15 minutos)"
   Compose build
@@ -235,6 +243,7 @@ function Atualizar {
   git fetch -q origin main; if ($LASTEXITCODE -ne 0) { throw "Sem acesso ao GitHub. Verifique a internet e o login." }
   $mudancas = git status --porcelain --untracked-files=no
   if ($mudancas) { throw "Ha arquivos do programa alterados nesta pasta. Nada foi atualizado. Peca suporte." }
+  Corrigir-Montagens
   git merge -q --ff-only origin/main; if ($LASTEXITCODE -ne 0) { throw "Nao foi possivel aplicar a atualizacao. Nada foi alterado." }
   Titulo "Aplicando (dados preservados; migracoes do banco sao automaticas)"
   Compose build
@@ -342,7 +351,7 @@ function Status {
 try {
   switch ($Acao) {
     "instalar"   { Instalar }
-    "iniciar"    { Garantir-Docker; Compose up -d; Aguardar-App; Mostrar-Enderecos }
+    "iniciar"    { Corrigir-Montagens; Garantir-Docker; Compose up -d; Aguardar-App; Mostrar-Enderecos }
     "abrir"      {
       Garantir-Docker; Compose up -d; Aguardar-App
       if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "CRM MARKTVISION.lnk"))) { Atalho-AreaDeTrabalho }

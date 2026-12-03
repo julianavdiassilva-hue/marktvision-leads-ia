@@ -179,8 +179,10 @@ mostrar_endereco() {
   return 0
 }
 
+corrigir_montagens() { [ -d "$RAIZ/infra/backup/backup-loop.sh" ] && rm -rf "$RAIZ/infra/backup/backup-loop.sh" || true; }
+
 instalar() {
-  exige_root
+  exige_root; corrigir_montagens
   titulo "Marktvision Leads IA — instalação no servidor"
   garantir_docker; garantir_swap; criar_env
   [ -n "$(env_get DOMINIO)" ] && [ -z "${DOMINIO:-}" ] && verde "Domínio configurado: $(env_get DOMINIO)" || perguntar_publicacao
