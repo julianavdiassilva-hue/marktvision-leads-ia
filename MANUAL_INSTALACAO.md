@@ -20,6 +20,14 @@ Programas gratuitos usados (o instalador cuida deles): **Docker Desktop** (gratu
 ---
 
 ## 2. Instalação (uma única vez)
+
+### Forma mais fácil (um único arquivo)
+1. Baixe **`INSTALAR_CRM_MARKTVISION.bat`** (um arquivo só).
+2. Dê **dois cliques** nele. Se aparecer "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**.
+3. Ele baixa o programa, coloca em `C:\Marktvision`, monta o sistema e cria o atalho **CRM MARKTVISION** na Área de Trabalho. Responda às perguntas (login e senha do administrador geral; início automático S/N).
+   Se o Docker Desktop ainda não estiver instalado, ele instala: reinicie o computador, abra o Docker Desktop uma vez e dê dois cliques no mesmo arquivo de novo.
+
+### Forma manual (ZIP)
 1. No GitHub, abra o repositório `julianavdiassilva-hue/marktvision-leads-ia` → botão verde **Code** → **Download ZIP**.
 2. **Extraia o ZIP inteiro antes de executar qualquer arquivo** — não abra o `INSTALAR.bat` de dentro do ZIP (o Windows/WinRAR copia só aquele arquivo para uma pasta temporária e a instalação falha):
    - Windows: clique com o botão direito no ZIP → **Extrair tudo...** → destino `C:\Marktvision` → **Extrair**.
