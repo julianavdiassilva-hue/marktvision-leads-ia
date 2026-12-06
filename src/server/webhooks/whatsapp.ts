@@ -82,7 +82,7 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
   for (const m of (value.messages ?? []) as WaMessage[]) {
     const prof = contacts.find((c) => (m.from_user_id && c.user_id === m.from_user_id) || (m.from && c.wa_id === m.from));
     const contact = await resolveContact(db, conn.company_id, { phone: m.from ?? prof?.wa_id, userId: m.from_user_id ?? prof?.user_id, name: prof?.profile?.name ?? prof?.profile?.username });
-    const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id);
+    const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id, null, true); // lead que chega: sempre ganha vendedor
     const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: "inbound", senderType: "contact", m, channel: "api", status: "received" });
     if (!ins.inserted) continue; // repetido
     await db.exec(`update conversations set last_inbound_at = $2, last_message_at = $2, last_message_preview = left($3, 160),

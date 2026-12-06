@@ -93,6 +93,9 @@ Teste antigo ajustado: o plano "Completo" libera todas as funcionalidades exceto
 - `backup`, `restaurar` (dados conferidos), `status`, `definir` (chave inválida recusada) ✅
 - Não executado aqui: instalação do Docker por apt e firewall ufw (Docker já presente; `SEM_FIREWALL=1`), certificado real do Let's Encrypt e túnel real (exigem domínio), `atualizar` via git no servidor.
 
+## Distribuição automática de leads — Integração (5) ✅ (total 145/145)
+Rodízio entre vendedores sem responsáveis no número · contato passa a ser do vendedor · vendedor vê só os próprios leads · contato com dono volta ao mesmo vendedor · campanha não distribui e o lead é distribuído na resposta · empresa sem vendedores não gera erro. Teste da Fase 05 ajustado: o contato novo agora fica com o vendedor que recebeu o lead.
+
 ## Instalação local (Docker) — executada neste ambiente
 Conjunto completo (aplicação + PostgreSQL + Evolution v2.3.8 + backup) com Docker Compose: saúde dos serviços, usuário de banco sem superpoderes, migrações, criação de administrador (senha fraca recusada), backup automático, 3 vendedores simultâneos isolados, sessão do WhatsApp criada automaticamente, persistência após desligar/religar ✅. Não executado aqui: scripts .bat/PowerShell (não há Windows) e leitura real do QR (rede do WhatsApp bloqueada).
 

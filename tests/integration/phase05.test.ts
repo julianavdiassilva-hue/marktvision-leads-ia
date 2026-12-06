@@ -221,7 +221,7 @@ describe("Fase 05 — webhooks", () => {
   it("contato novo pelo WhatsApp entra na base e vai para o vendedor do número", async () => {
     await processWhatsAppWebhook(msgPayload("8001", { contacts: [{ wa_id: "5591977770000", profile: { name: "Novo Lead" } }], messages: [{ from: "5591977770000", id: "wamid.in3", type: "text", text: { body: "Olá" } }] }) as never);
     const c = (await listContacts(gestor, { q: "Novo Lead" })).rows[0];
-    expect(c).toMatchObject({ source: "whatsapp", owner_name: null });
+    expect(c).toMatchObject({ source: "whatsapp", owner_name: "Vend F5" }); // o contato passa a ser do vendedor que recebeu o lead
     const conv = await owner((db) => db.query(`select assigned_user_id from conversations where contact_id = $1`, [c.id]));
     expect(conv.rows[0].assigned_user_id).toBe(vend.user.id);
   });

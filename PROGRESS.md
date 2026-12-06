@@ -174,6 +174,14 @@ Legenda: ✅ concluído e testado · 🔶 estrutura pronta (banco/permissão), t
 | Permissão "Identidade visual" para o admin da empresa (desligada até o administrador geral liberar) | ✅ |
 | Persistência no banco (incluída nos backups) | ✅ |
 
+## Distribuição automática de leads do WhatsApp — ✅ (06/12/2026)
+| Regra | Status |
+|---|---|
+| Mensagem recebida de cliente: vai para o vendedor do contato; senão para os vendedores responsáveis pelo número; senão para qualquer vendedor ativo da empresa (quem tem menos conversas abertas, em rodízio) | ✅ |
+| O contato passa a ser do vendedor que recebeu o lead (ele vê a ficha) | ✅ |
+| Conversa sem responsável recebe vendedor na próxima mensagem do cliente | ✅ |
+| Disparo de campanha não distribui; o lead é distribuído quando o contato responde | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

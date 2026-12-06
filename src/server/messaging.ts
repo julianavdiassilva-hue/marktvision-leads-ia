@@ -11,26 +11,58 @@ import { ProviderError } from "./integrations/whatsapp/provider";
 
 export const WINDOW_HOURS = 24;
 
-export async function ensureConversation(db: Db, companyId: string, contactId: string, connectionId: string, originCampaignId?: string | null) {
-  const existing = await db.maybeOne<{ id: string; origin_campaign_id: string | null }>(
-    `select id, origin_campaign_id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId]);
+/**
+ * Escolhe o vendedor para um lead novo, sem deixar ninguém sem atendimento:
+ *  1) vendedores responsáveis pelo número de WhatsApp (se a empresa definiu);
+ *  2) senão, qualquer vendedor ativo da empresa.
+ * Sempre quem tem MENOS conversas abertas; empate: quem recebeu lead há mais tempo (rodízio).
+ */
+export async function pickSeller(db: Db, companyId: string, connectionId: string, anySeller = true): Promise<string | null> {
+  const order = `order by (select count(*) from conversations c where c.company_id = $1 and c.assigned_user_id = cm.user_id and c.status <> 'closed'),
+                          (select max(c.created_at) from conversations c where c.company_id = $1 and c.assigned_user_id = cm.user_id) asc nulls first, cm.created_at
+                 limit 1`;
+  const byNumber = await db.maybeOne<{ user_id: string }>(
+    `select cm.user_id from whatsapp_connection_members m
+       join company_memberships cm on cm.user_id = m.user_id and cm.company_id = m.company_id and cm.is_active
+       join users u on u.id = cm.user_id and u.is_active
+      where m.company_id = $1 and m.connection_id = $2 ${order}`, [companyId, connectionId]);
+  if (byNumber || !anySeller) return byNumber?.user_id ?? null;
+  const fromTeam = await db.maybeOne<{ user_id: string }>(
+    `select cm.user_id from company_memberships cm join users u on u.id = cm.user_id and u.is_active
+      where cm.company_id = $1 and cm.is_active and cm.role = 'seller' and $2::uuid is not null ${order}`, [companyId, connectionId]);
+  return fromTeam?.user_id ?? null;
+}
+
+/** Responsável pelo lead: o vendedor do contato; senão, distribuição automática. O contato passa a ser do vendedor. */
+async function resolveAssignee(db: Db, companyId: string, contactId: string, connectionId: string, distribute: boolean) {
+  const c = await db.maybeOne<{ owner_user_id: string | null }>(`select owner_user_id from contacts where id = $1 and company_id = $2`, [contactId, companyId]);
+  const userId = c?.owner_user_id ?? (await pickSeller(db, companyId, connectionId, distribute));
+  if (userId && c && !c.owner_user_id) await db.exec(`update contacts set owner_user_id = $3 where id = $1 and company_id = $2 and owner_user_id is null`, [contactId, companyId, userId]);
+  return userId;
+}
+
+/**
+ * Conversa do contato no número. `distribute` (mensagem RECEBIDA do cliente): o lead sempre ganha um vendedor,
+ * inclusive por rodízio entre todos os vendedores. Em disparos de campanha (distribute=false) só o vendedor
+ * do contato ou do número é usado — o lead é distribuído quando o contato responder.
+ */
+export async function ensureConversation(db: Db, companyId: string, contactId: string, connectionId: string, originCampaignId?: string | null, distribute = false) {
+  const existing = await db.maybeOne<{ id: string; origin_campaign_id: string | null; assigned_user_id: string | null; status: string }>(
+    `select id, origin_campaign_id, assigned_user_id, status from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId]);
   if (existing) {
     if (!existing.origin_campaign_id && originCampaignId) await db.exec(`update conversations set origin_campaign_id = $2 where id = $1`, [existing.id, originCampaignId]);
+    // conversa que ficou sem responsável (ex.: antes de existirem vendedores) recebe um na próxima mensagem
+    if (distribute && !existing.assigned_user_id && existing.status !== "closed") {
+      const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
+      if (userId) await db.exec(`update conversations set assigned_user_id = $2 where id = $1 and assigned_user_id is null`, [existing.id, userId]);
+    }
     return existing.id;
   }
   const id = randomUUID();
-  // responsável: vendedor do contato; senão, o vendedor do número com menos conversas abertas
-  const owner = await db.maybeOne<{ owner_user_id: string | null }>(`select owner_user_id from contacts where id = $1`, [contactId]);
-  if (owner && !owner.owner_user_id) {
-    const pick = await db.maybeOne<{ user_id: string }>(
-      `select m.user_id from whatsapp_connection_members m join company_memberships cm on cm.user_id = m.user_id and cm.company_id = m.company_id and cm.is_active
-        where m.connection_id = $1
-        order by (select count(*) from conversations c where c.assigned_user_id = m.user_id and c.status <> 'closed'), m.created_at limit 1`, [connectionId]);
-    owner.owner_user_id = pick?.user_id ?? null;
-  }
+  const userId = await resolveAssignee(db, companyId, contactId, connectionId, distribute);
   await db.exec(
     `insert into conversations (id, company_id, contact_id, whatsapp_connection_id, assigned_user_id, origin_campaign_id)
-     values ($1,$2,$3,$4,$5,$6) on conflict do nothing`, [id, companyId, contactId, connectionId, owner?.owner_user_id ?? null, originCampaignId ?? null]);
+     values ($1,$2,$3,$4,$5,$6) on conflict do nothing`, [id, companyId, contactId, connectionId, userId, originCampaignId ?? null]);
   return (await db.one<{ id: string }>(`select id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId])).id;
 }
 
