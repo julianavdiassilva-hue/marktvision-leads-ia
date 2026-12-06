@@ -601,6 +601,37 @@ async function main() {
       assert(await page.getByRole("link", { name: "Atendimento" }).count() === 0, "vendedor não deveria ver relatório de atendimento");
     });
 
+    console.log("Distribuição de leads e avisos");
+    await step("lead que chega: aviso na tela do vendedor que recebeu e do administrador; painel de leads distribuídos", async () => {
+      const open = async (u: string, p: string) => { const pg = await browser.newPage({ viewport: { width: 1440, height: 900 } }); await login(pg, u, p); await pg.goto(`${BASE}/dashboard`); return pg; };
+      const [adm, rui, sara] = [await open("paula.ref", "paulasenha1"), await open("rui.ref", "ruisenha12"), await open("sara.ref", "sarasenha1")];
+      await adm.waitForTimeout(2500); // primeira consulta define o ponto de partida dos avisos
+      const r = await page.request.post(`${BASE}/api/webhooks/evolution`, { headers: { "x-mv-webhook-secret": "segredo-e2e" },
+        data: { event: "messages.upsert", instance: "mv-e2e", data: { key: { remoteJid: "5591977778888@s.whatsapp.net", fromMe: false, id: "E2E-AVISO-1" },
+          pushName: "Lead Aviso E2E", message: { conversation: "Olá, preciso de manutenção urgente" }, messageTimestamp: Math.floor(Date.now() / 1000) } } });
+      assert(r.status() === 200, "webhook recusou");
+      const toastAdm = adm.getByTestId("lead-notice").filter({ hasText: "Lead Aviso E2E" });
+      await toastAdm.waitFor({ timeout: 20000 });
+      const admText = await toastAdm.innerText();
+      assert(/Lead distribuído para (Rui|Sara) Vendas/.test(admText) && admText.includes("manutenção urgente"), "aviso do administrador incompleto: " + admText);
+      const receiver = admText.includes("Rui Vendas") ? rui : sara, other = receiver === rui ? sara : rui;
+      await receiver.getByTestId("lead-notice").filter({ hasText: "Novo lead para você" }).filter({ hasText: "Lead Aviso E2E" }).waitFor({ timeout: 20000 });
+      await adm.screenshot({ path: `${SHOTS}/28-aviso-administrador.png` });
+      await receiver.screenshot({ path: `${SHOTS}/29-aviso-vendedor.png` });
+      await other.waitForTimeout(9000);
+      assert(await other.getByTestId("lead-notice").filter({ hasText: "Lead Aviso E2E" }).count() === 0, "outro vendedor recebeu aviso indevido");
+      await receiver.getByTestId("lead-notice").filter({ hasText: "Lead Aviso E2E" }).getByText("Abrir conversa").click();
+      await receiver.waitForURL(/\/conversas\?/);
+      await receiver.getByText("Olá, preciso de manutenção urgente").first().waitFor();
+      await adm.goto(`${BASE}/equipe`);
+      await adm.getByRole("row", { name: /Lead Aviso E2E/ }).getByText(/Aguardando há/).waitFor();
+      await adm.screenshot({ path: `${SHOTS}/30-leads-distribuidos.png`, fullPage: true });
+      await adm.goto(`${BASE}/conversas`);
+      await adm.selectOption("select[aria-label='Filtrar por vendedor']", { label: receiver === rui ? "Rui Vendas" : "Sara Vendas" });
+      await adm.getByRole("button", { name: /Lead Aviso E2E/ }).waitFor();
+      for (const pg of [adm, rui, sara]) await pg.close();
+    });
+
     console.log("Fase 10 — segurança");
     await step("cabeçalhos de segurança e rotas protegidas sem sessão", async () => {
       const r = await fetch(`${BASE}/login`);

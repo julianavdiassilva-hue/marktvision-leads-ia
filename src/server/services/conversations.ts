@@ -5,7 +5,7 @@ import { withScope, type Db } from "../db";
 import { AppError, forbidden, invalid, notFound } from "../errors";
 import { assertCompany, assertFeature, hasFeature, isCompanyAdmin, scopeOf } from "../guards";
 import { recordEvent } from "../events";
-import { sendAndRecord, windowOpen } from "../messaging";
+import { recordAssignment, sendAndRecord, windowOpen } from "../messaging";
 import { credentialsOf } from "./whatsapp";
 import { PROVIDERS } from "../integrations/whatsapp/meta";
 import { ProviderError } from "../integrations/whatsapp/provider";
@@ -32,7 +32,7 @@ async function loadConv(db: Db, ctx: AuthContext, id: string) {
   return c;
 }
 
-export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilter; q?: string; connectionId?: string } = {}) {
+export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilter; q?: string; connectionId?: string; sellerId?: string } = {}) {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "conversations");
   const filter = f.filter ?? (ctx.role === "seller" ? "mine" : "all");
@@ -44,6 +44,8 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   w.push(filter === "closed" ? `cv.status = 'closed'` : `cv.status <> 'closed'`);
   if (f.q?.trim()) { p.push(`%${f.q.trim()}%`); const d = f.q.replace(/\D/g, ""); w.push(`(c.name ilike $${p.length} or c.organization ilike $${p.length}${d.length >= 4 ? ` or c.phone_e164 like '%${d}%'` : ""} or cv.last_message_preview ilike $${p.length})`); }
   if (f.connectionId && uuid.safeParse(f.connectionId).success) { p.push(f.connectionId); w.push(`cv.whatsapp_connection_id = $${p.length}`); }
+  // administrador acompanha as conversas de um vendedor específico
+  if (isCompanyAdmin(ctx) && f.sellerId && uuid.safeParse(f.sellerId).success) { p.push(f.sellerId); w.push(`cv.assigned_user_id = $${p.length}`); }
   return withScope(scopeOf(ctx), (db) => db.query<ConversationRow>(
     `select cv.id, cv.contact_id, c.name as contact_name, c.organization, c.phone_e164, cv.last_message_preview, cv.last_message_at, cv.unread_count,
             cv.status, cv.ai_enabled, cv.handled_by, cv.assigned_user_id, u.name as assigned_name, w.display_name as connection_name, w.provider,
@@ -66,7 +68,9 @@ export async function getConversation(ctx: AuthContext, id: string) {
   return withScope(scopeOf(ctx), async (db) => {
     await loadConv(db, ctx, id);
     // abrir a conversa marca como lida
-    await db.exec(`update conversations set unread_count = 0 where id = $1 and unread_count > 0`, [id]);
+    // só o responsável (ou qualquer um, se a conversa está sem responsável) marca como lida:
+    // o administrador pode acompanhar as conversas dos vendedores sem apagar as "não lidas" deles
+    await db.exec(`update conversations set unread_count = 0 where id = $1 and unread_count > 0 and (assigned_user_id is null or assigned_user_id = $2)`, [id, ctx.user.id]);
     const conv = await db.one<ConversationRow & { origin_campaign_id: string | null; campaign_name: string | null; campaign_number: number | null;
       next_follow_up_at: string | null; last_inbound_at: string | null; whatsapp_connection_id: string | null; notes: string | null; email: string | null;
       city: string | null; commercial_status: string; consent_status: string; window_open: boolean }>(
@@ -183,6 +187,7 @@ export async function transferConversation(ctx: AuthContext, id: string, toUserI
     await db.exec(`update contacts set owner_user_id = $2 where id = $1`, [c.contact_id, toUserId]);
     await db.exec(`update opportunities set owner_user_id = $2 where contact_id = $1 and status = 'open'`, [c.contact_id, toUserId]);
     await recordEvent(db, ctx, companyId, "conversation.transferred", { contactId: c.contact_id, entityType: "conversation", entityId: id }, { to: toUserId });
+    if (toUserId && toUserId !== c.assigned_user_id) await recordAssignment(db, { companyId, conversationId: id, contactId: c.contact_id, userId: toUserId, reason: "transfer", by: ctx.user.id });
   });
 }
 
@@ -195,6 +200,7 @@ export async function assumeConversation(ctx: AuthContext, id: string) {
     await db.exec(`update conversations set assigned_user_id = $2, handled_by = 'human', ai_enabled = false where id = $1`, [id, ctx.user.id]);
     await db.exec(`update contacts set owner_user_id = coalesce(owner_user_id, $2) where id = $1`, [c.contact_id, ctx.user.id]);
     await recordEvent(db, ctx, companyId, "conversation.assumed", { contactId: c.contact_id, entityType: "conversation", entityId: id });
+    if (c.assigned_user_id !== ctx.user.id) await recordAssignment(db, { companyId, conversationId: id, contactId: c.contact_id, userId: ctx.user.id, reason: "assumed", by: ctx.user.id });
   });
 }
 

@@ -99,6 +99,9 @@ Rodízio entre vendedores sem responsáveis no número · contato passa a ser do
 ## Importação do histórico do WhatsApp — Integração (3) ✅ (total 148/148)
 Conversas recentes importadas com horário original e ordem correta · grupo ignorado · sem não lidas · importação repetida não duplica · sem IA e sem distribuição · nova mensagem do cliente distribui o lead ao vendedor.
 
+## Avisos e leads distribuídos — Integração (5 + histórico atualizado) ✅ (total 154/154) · E2E (1) ✅ (total 63/63)
+Ponto de partida sem avisos antigos · vendedor só vê os próprios avisos; administrador vê todas as distribuições · outra empresa não vê nada · transferência avisa o novo vendedor; assumir não avisa a si mesmo · filtro por vendedor · administrador não apaga não lidas do vendedor · lista com respondido/aguardando. Histórico: conversas sem resposta distribuídas com não lidas; já respondidas ficam sem vendedor. E2E: administrador + 2 vendedores abertos ao mesmo tempo, mensagem chega pelo WhatsApp → aviso só para o vendedor que recebeu e para o administrador, abrir conversa pelo aviso, painel de leads distribuídos e filtro por vendedor.
+
 ## Instalação local (Docker) — executada neste ambiente
 Conjunto completo (aplicação + PostgreSQL + Evolution v2.3.8 + backup) com Docker Compose: saúde dos serviços, usuário de banco sem superpoderes, migrações, criação de administrador (senha fraca recusada), backup automático, 3 vendedores simultâneos isolados, sessão do WhatsApp criada automaticamente, persistência após desligar/religar ✅. Não executado aqui: scripts .bat/PowerShell (não há Windows) e leitura real do QR (rede do WhatsApp bloqueada).
 

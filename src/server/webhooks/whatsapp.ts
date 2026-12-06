@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
-import { ensureConversation } from "../messaging";
+import { ensureConversation, recordAssignment, resolveAssignee } from "../messaging";
 import { normalizePhone } from "@/lib/phone";
 
 export const OPT_OUT_WORDS = ["SAIR", "PARAR", "STOP", "CANCELAR", "DESCADASTRAR", "NAO QUERO", "NÃO QUERO"];
@@ -148,7 +148,7 @@ export async function handleEchoes(db: Db, conn: Conn, value: Record<string, unk
 }
 
 /** Histórico de até 6 meses compartilhado pelo cliente na coexistência. */
-export async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>) {
+export async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>, opts: { distributeUnanswered?: boolean } = {}) {
   const bizDigits = (conn.phone_number ?? "").replace(/\D/g, "");
   for (const h of (value.history ?? []) as { metadata?: { progress?: number }; threads?: { id?: string; context?: { wa_id?: string; user_id?: string; username?: string }; messages?: WaMessage[] }[]; errors?: { code?: number }[] }[]) {
     if (h.errors?.some((e) => e.code === 2593109)) {
@@ -166,10 +166,32 @@ export async function handleHistory(db: Db, conn: Conn, value: Record<string, un
       }
       if (last) await db.exec(`update conversations set last_message_at = greatest(coalesce(last_message_at, $2), $2),
                                  last_message_preview = coalesce(last_message_preview, left($3, 160)) where id = $1`, [convId, last.toISOString(), lastBody]);
+      if (opts.distributeUnanswered) await distributeIfUnanswered(db, conn.company_id, convId, contact.id, conn.id);
     }
     if (h.metadata?.progress != null)
       await db.exec(`update whatsapp_connections set onboarding = onboarding || jsonb_build_object('history_shared', true, 'history_progress', $2::int) where id = $1`, [conn.id, h.metadata.progress]);
   }
+}
+
+/**
+ * Conversa importada cuja ÚLTIMA mensagem é do cliente (ninguém respondeu): vai para um vendedor
+ * (rodízio) com as mensagens pendentes como "não lidas". Conversas já respondidas ficam como estão.
+ */
+async function distributeIfUnanswered(db: Db, companyId: string, convId: string, contactId: string, connectionId: string) {
+  const c = await db.maybeOne<{ assigned_user_id: string | null; status: string; last_dir: string | null; last_at: string | null; last_body: string | null; pending: number }>(
+    `select cv.assigned_user_id, cv.status,
+            (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) as last_dir,
+            (select m.created_at from messages m where m.conversation_id = cv.id and m.direction = 'inbound' order by m.created_at desc limit 1) as last_at,
+            (select coalesce(m.body, '[mídia]') from messages m where m.conversation_id = cv.id and m.direction = 'inbound' order by m.created_at desc limit 1) as last_body,
+            (select count(*)::int from messages m where m.conversation_id = cv.id and m.direction = 'inbound'
+                and m.created_at > coalesce((select max(o.created_at) from messages o where o.conversation_id = cv.id and o.direction = 'outbound'), '-infinity'::timestamptz)) as pending
+       from conversations cv where cv.id = $1`, [convId]);
+  if (!c || c.last_dir !== "inbound" || c.assigned_user_id || c.status === "closed") return;
+  const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
+  if (!userId) return;
+  await db.exec(`update conversations set assigned_user_id = $2, unread_count = greatest(unread_count, $3), last_inbound_at = coalesce(last_inbound_at, $4) where id = $1`,
+    [convId, userId, c.pending, c.last_at]);
+  await recordAssignment(db, { companyId, conversationId: convId, contactId, userId, reason: "history", preview: c.last_body });
 }
 
 /** Contatos do app WhatsApp Business (coexistência). */

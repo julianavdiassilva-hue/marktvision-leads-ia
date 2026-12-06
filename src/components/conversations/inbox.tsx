@@ -63,6 +63,13 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
               <button key={k} onClick={() => go({ f: k, c: null })} className={clsx("whitespace-nowrap rounded-full px-3 py-1 text-[13.5px] font-semibold", filter === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>{l}</button>
             ))}
           </div>
+          {!perms.isSeller && (
+            <select aria-label="Filtrar por vendedor" className="input mt-2 py-1.5 text-[14px]" value={sp.get("v") ?? ""}
+              onChange={(e) => go({ v: e.target.value || null, c: null })}>
+              <option value="">Todos os vendedores</option>
+              {team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
         </div>
         <ul className="flex-1 overflow-y-auto">
           {list.length === 0 && <li className="p-6 text-center text-[15px] text-muted">Nenhuma conversa aqui. As mensagens recebidas no WhatsApp conectado aparecem automaticamente.</li>}

@@ -185,6 +185,16 @@ Legenda: ✅ concluído e testado · 🔶 estrutura pronta (banco/permissão), t
 ## Importação das conversas que já estavam no WhatsApp (QR Code) — ✅ (06/12/2026)
 Ao conectar (ou reconectar) o número, as conversas recentes que o próprio WhatsApp envia (evento MESSAGES_SET da Evolution) são importadas para a central: horário original, mensagens recebidas e enviadas, sem grupos, sem "não lidas", sem IA e sem distribuir; o lead é distribuído quando o cliente escrever de novo. Números já conectados precisam ser reconectados (novo QR) para receber o histórico.
 
+## Leads distribuídos, avisos em tempo real e conversas sem resposta — ✅ (06/12/2026, aguardando atualização do servidor)
+| Item | Status |
+|---|---|
+| Ao conectar o WhatsApp, conversas SEM RESPOSTA (última mensagem do cliente) vão para os vendedores em rodízio, com não lidas | ✅ |
+| Registro de cada distribuição (automática, conversa sem resposta, transferência, assumida) — tabela lead_assignments | ✅ |
+| Equipe Comercial → "Leads distribuídos": cliente, vendedor, como chegou, mensagem e situação (respondido em / aguardando há) com filtro por vendedor | ✅ |
+| Central de Conversas: filtro por vendedor para o administrador; administrador abre conversas sem apagar as não lidas do vendedor | ✅ |
+| Aviso na tela do vendedor quando um lead chega para ele (cliente + mensagem, abre a conversa) | ✅ |
+| Aviso ao administrador a cada distribuição, com som (liberado pelo navegador após o primeiro clique na página) | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

@@ -99,7 +99,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
     }
     if (ev === "messages.set") {
       // Conversas recentes enviadas pelo WhatsApp ao conectar o número: importadas como histórico
-      // (horário original, sem IA, sem notificações e sem distribuir — o lead é distribuído quando o cliente escrever de novo).
+      // (horário original, sem IA). Conversas SEM RESPOSTA (última mensagem do cliente) já vão para os vendedores, em rodízio.
       const list = (Array.isArray(p.data) ? p.data : ((p.data as { messages?: unknown[] })?.messages ?? [])) as EvoMessage[];
       const biz = (conn.phone_number ?? "").replace(/\D/g, "");
       const threads = new Map<string, { context: { wa_id?: string; user_id?: string; username?: string }; messages: Record<string, unknown>[] }>();
@@ -114,7 +114,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
                                      : { ...common, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
         threads.set(k, t);
       }
-      if (threads.size) await handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] });
+      if (threads.size) await handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] }, { distributeUnanswered: true });
       return { handled: list.length };
     }
     if (ev === "messages.update") {

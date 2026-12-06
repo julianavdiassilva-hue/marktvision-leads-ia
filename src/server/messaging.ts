@@ -33,8 +33,15 @@ export async function pickSeller(db: Db, companyId: string, connectionId: string
   return fromTeam?.user_id ?? null;
 }
 
+export type AssignReason = "auto" | "history" | "transfer" | "assumed";
+/** Registra a distribuição (painel do administrador e avisos ao vendedor/administrador). */
+export async function recordAssignment(db: Db, a: { companyId: string; conversationId: string; contactId: string; userId: string; reason: AssignReason; by?: string | null; preview?: string | null }) {
+  await db.exec(`insert into lead_assignments (company_id, conversation_id, contact_id, user_id, reason, assigned_by, preview) values ($1,$2,$3,$4,$5,$6,left($7, 300))`,
+    [a.companyId, a.conversationId, a.contactId, a.userId, a.reason, a.by ?? null, a.preview ?? null]);
+}
+
 /** Responsável pelo lead: o vendedor do contato; senão, distribuição automática. O contato passa a ser do vendedor. */
-async function resolveAssignee(db: Db, companyId: string, contactId: string, connectionId: string, distribute: boolean) {
+export async function resolveAssignee(db: Db, companyId: string, contactId: string, connectionId: string, distribute: boolean) {
   const c = await db.maybeOne<{ owner_user_id: string | null }>(`select owner_user_id from contacts where id = $1 and company_id = $2`, [contactId, companyId]);
   const userId = c?.owner_user_id ?? (await pickSeller(db, companyId, connectionId, distribute));
   if (userId && c && !c.owner_user_id) await db.exec(`update contacts set owner_user_id = $3 where id = $1 and company_id = $2 and owner_user_id is null`, [contactId, companyId, userId]);
@@ -54,15 +61,17 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
     // conversa que ficou sem responsável (ex.: antes de existirem vendedores) recebe um na próxima mensagem
     if (distribute && !existing.assigned_user_id && existing.status !== "closed") {
       const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
-      if (userId) await db.exec(`update conversations set assigned_user_id = $2 where id = $1 and assigned_user_id is null`, [existing.id, userId]);
+      if (userId && await db.exec(`update conversations set assigned_user_id = $2 where id = $1 and assigned_user_id is null`, [existing.id, userId]))
+        await recordAssignment(db, { companyId, conversationId: existing.id, contactId, userId, reason: "auto" });
     }
     return existing.id;
   }
   const id = randomUUID();
   const userId = await resolveAssignee(db, companyId, contactId, connectionId, distribute);
-  await db.exec(
+  const created = await db.exec(
     `insert into conversations (id, company_id, contact_id, whatsapp_connection_id, assigned_user_id, origin_campaign_id)
      values ($1,$2,$3,$4,$5,$6) on conflict do nothing`, [id, companyId, contactId, connectionId, userId, originCampaignId ?? null]);
+  if (created && userId && distribute) await recordAssignment(db, { companyId, conversationId: id, contactId, userId, reason: "auto" });
   return (await db.one<{ id: string }>(`select id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId])).id;
 }
 

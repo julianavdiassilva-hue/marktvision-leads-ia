@@ -8,12 +8,12 @@ import { AutoRefresh } from "@/components/auto-refresh";
 
 export const metadata = { title: "Conversas" };
 
-export default async function ConversationsPage({ searchParams }: { searchParams: Promise<{ c?: string; f?: string; q?: string }> }) {
+export default async function ConversationsPage({ searchParams }: { searchParams: Promise<{ c?: string; f?: string; q?: string; v?: string }> }) {
   const ctx = await requireModulePage(["conversations"]);
   const sp = await searchParams;
   const allowed: ConvFilter[] = ctx.role === "seller" ? ["mine", "unread", "closed"] : ["mine", "all", "unassigned", "unread", "closed"];
   const filter = (allowed.includes(sp.f as ConvFilter) ? sp.f : ctx.role === "seller" ? "mine" : "all") as ConvFilter;
-  const [list, team, tags, quickReplies] = await Promise.all([listConversations(ctx, { filter, q: sp.q }), teamOptions(ctx), listTags(ctx), listQuickReplies(ctx)]);
+  const [list, team, tags, quickReplies] = await Promise.all([listConversations(ctx, { filter, q: sp.q, sellerId: sp.v }), teamOptions(ctx), listTags(ctx), listQuickReplies(ctx)]);
   const detail = sp.c ? await getConversation(ctx, sp.c).catch(() => null) : null;
   return (
     <>

@@ -8,15 +8,16 @@ import {
   MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Tags, UserCog, UserRound, Users, X, Loader2,
 } from "lucide-react";
 import { BrandLogo, isPlatformPanel, type BrandView } from "./brand";
+import { LeadNotifier } from "./lead-notifier";
 import { logoutAction, switchCompanyAction } from "@/app/actions/auth";
 
 const ICONS = { Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, Megaphone, MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Tags, UserCog, UserRound, Users };
 type Item = { href: string; label: string; icon: string; phase?: number; badge?: number };
 
-export function Shell({ main, platform, user, company, companies, isPlatformAdmin, brand = null, children }: {
+export function Shell({ main, platform, user, company, companies, isPlatformAdmin, brand = null, notices = null, children }: {
   main: Item[]; platform: Item[]; user: { name: string; username: string; role: string };
   company: { id: string; name: string } | null; companies: { id: string; name: string; is_active: boolean }[];
-  isPlatformAdmin: boolean; brand?: BrandView; children: React.ReactNode;
+  isPlatformAdmin: boolean; brand?: BrandView; notices?: { admin: boolean } | null; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -69,6 +70,7 @@ export function Shell({ main, platform, user, company, companies, isPlatformAdmi
           )}
         </header>
         <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8">{children}</main>
+        {notices && <LeadNotifier admin={notices.admin} />}
       </div>
     </div>
   );

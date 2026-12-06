@@ -75,6 +75,9 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - `company_branding` (PK `company_id`): `display_name`, `primary_color`, `secondary_color`, `button_color`, `sidebar_color`, `background_color`, `text_color` (hex `#rrggbb`, nulo = padrão), `logo_key`, `logo_version`, `updated_by`. RLS `tenant_isolation`.
 - `company_files` (PK `company_id, key`): arquivos por empresa (`mime_type`, `size_bytes`, `sha256`, `content`). RLS `tenant_isolation`.
 
+## 0012 — Distribuições de leads
+`lead_assignments` (company_id, conversation_id, contact_id, user_id, reason auto|history|transfer|assumed, assigned_by, preview, created_at) com RLS `tenant_isolation`: base do painel "Leads distribuídos" e dos avisos em tempo real (`/api/notificacoes`).
+
 ## Triggers
 - `set_updated_at` em tabelas editáveis.
 - `create_default_pipeline` (após inserir empresa): funil com 9 etapas (Novo lead … Venda realizada, Perdido) + `ai_settings`.
