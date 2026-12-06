@@ -148,7 +148,7 @@ export async function handleEchoes(db: Db, conn: Conn, value: Record<string, unk
 }
 
 /** Histórico de até 6 meses compartilhado pelo cliente na coexistência. */
-async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>) {
+export async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>) {
   const bizDigits = (conn.phone_number ?? "").replace(/\D/g, "");
   for (const h of (value.history ?? []) as { metadata?: { progress?: number }; threads?: { id?: string; context?: { wa_id?: string; user_id?: string; username?: string }; messages?: WaMessage[] }[]; errors?: { code?: number }[] }[]) {
     if (h.errors?.some((e) => e.code === 2593109)) {
@@ -157,14 +157,15 @@ async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>)
     for (const t of h.threads ?? []) {
       const contact = await resolveContact(db, conn.company_id, { phone: t.context?.wa_id ?? t.id, userId: t.context?.user_id, name: t.context?.username });
       const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id);
-      let last: Date | null = null;
+      let last: Date | null = null; let lastBody: string | null = null;
       for (const m of t.messages ?? []) {
         const outbound = !m.from_user_id && !!m.from && m.from.replace(/\D/g, "") === bizDigits || (!!m.to && !m.from_user_id);
         const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: outbound ? "outbound" : "inbound",
           senderType: outbound ? "user" : "contact", m, channel: "history", status: outbound ? "sent" : "received" });
-        if (ins.inserted && (!last || ins.at > last)) last = ins.at;
+        if (ins.inserted && (!last || ins.at > last)) { last = ins.at; lastBody = ins.body ?? "[mídia]"; }
       }
-      if (last) await db.exec(`update conversations set last_message_at = greatest(coalesce(last_message_at, $2), $2) where id = $1`, [convId, last.toISOString()]);
+      if (last) await db.exec(`update conversations set last_message_at = greatest(coalesce(last_message_at, $2), $2),
+                                 last_message_preview = coalesce(last_message_preview, left($3, 160)) where id = $1`, [convId, last.toISOString(), lastBody]);
     }
     if (h.metadata?.progress != null)
       await db.exec(`update whatsapp_connections set onboarding = onboarding || jsonb_build_object('history_shared', true, 'history_progress', $2::int) where id = $1`, [conn.id, h.metadata.progress]);

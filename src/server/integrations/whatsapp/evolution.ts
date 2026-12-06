@@ -47,7 +47,8 @@ export const evolutionApi = {
       instanceName, qrcode: true, integration: "WHATSAPP-BAILEYS",
       rejectCall: false, groupsIgnore: true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: false,
       webhook: { enabled: true, url: webhookUrl, byEvents: false, base64: false, headers: { "x-mv-webhook-secret": webhookSecret },
-        events: ["CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "QRCODE_UPDATED"] },
+        // MESSAGES_SET: conversas recentes que o WhatsApp envia ao conectar (importadas para a central)
+        events: ["CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "MESSAGES_SET", "QRCODE_UPDATED"] },
     } });
     return qrOf(r);
   },

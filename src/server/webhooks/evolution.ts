@@ -6,7 +6,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { hashSecret } from "../services/whatsapp";
-import { handleEchoes, handleMessages, type Conn } from "./whatsapp";
+import { handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
 
 type EvoKey = { remoteJid?: string; remoteJidAlt?: string; fromMe?: boolean; id?: string; participant?: string };
 type EvoMessage = { key?: EvoKey; pushName?: string; message?: Record<string, unknown>; messageType?: string; messageTimestamp?: number };
@@ -96,6 +96,26 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       }
       await db.exec(`update whatsapp_connections set last_sync_at = now() where id = $1`, [conn.id]);
       return { handled: n };
+    }
+    if (ev === "messages.set") {
+      // Conversas recentes enviadas pelo WhatsApp ao conectar o número: importadas como histórico
+      // (horário original, sem IA, sem notificações e sem distribuir — o lead é distribuído quando o cliente escrever de novo).
+      const list = (Array.isArray(p.data) ? p.data : ((p.data as { messages?: unknown[] })?.messages ?? [])) as EvoMessage[];
+      const biz = (conn.phone_number ?? "").replace(/\D/g, "");
+      const threads = new Map<string, { context: { wa_id?: string; user_id?: string; username?: string }; messages: Record<string, unknown>[] }>();
+      for (const m of list) {
+        if (!m?.key?.id || !m.messageTimestamp) continue;
+        const peer = peerOf(m.key); if (!peer) continue;
+        const k = peer.phone ?? peer.userId!;
+        const t = threads.get(k) ?? { context: { wa_id: peer.phone ?? undefined, user_id: peer.userId ?? undefined }, messages: [] };
+        if (!m.key.fromMe && m.pushName && !t.context.username) t.context.username = m.pushName;
+        const common = { ...toCommon(m), id: m.key.id, timestamp: String(m.messageTimestamp) };
+        t.messages.push(m.key.fromMe ? { ...common, from: biz, to: peer.phone ?? undefined }
+                                     : { ...common, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
+        threads.set(k, t);
+      }
+      if (threads.size) await handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] });
+      return { handled: list.length };
     }
     if (ev === "messages.update") {
       const list = (Array.isArray(p.data) ? p.data : [p.data]) as { keyId?: string; status?: string; fromMe?: boolean }[];

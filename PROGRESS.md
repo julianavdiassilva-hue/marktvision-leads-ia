@@ -182,6 +182,9 @@ Legenda: ✅ concluído e testado · 🔶 estrutura pronta (banco/permissão), t
 | Conversa sem responsável recebe vendedor na próxima mensagem do cliente | ✅ |
 | Disparo de campanha não distribui; o lead é distribuído quando o contato responde | ✅ |
 
+## Importação das conversas que já estavam no WhatsApp (QR Code) — ✅ (06/12/2026)
+Ao conectar (ou reconectar) o número, as conversas recentes que o próprio WhatsApp envia (evento MESSAGES_SET da Evolution) são importadas para a central: horário original, mensagens recebidas e enviadas, sem grupos, sem "não lidas", sem IA e sem distribuir; o lead é distribuído quando o cliente escrever de novo. Números já conectados precisam ser reconectados (novo QR) para receber o histórico.
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|
