@@ -58,6 +58,8 @@ garantir_docker() {
       || erro "Não foi possível instalar o Docker. Use Ubuntu 22.04 ou 24.04."
   fi
   systemctl enable --now docker >/dev/null 2>&1 || true   # volta sozinho após reiniciar o servidor
+  # montador moderno de imagens (no Ubuntu vem em pacote separado); sem ele o Docker usa o montador antigo
+  docker buildx version >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-buildx >/dev/null 2>&1 || true
   docker info >/dev/null 2>&1 || erro "O Docker não está respondendo."
 }
 
@@ -130,8 +132,9 @@ conferir_dns() {
   [ "$(env_get MODO_PUBLICACAO)" = "https" ] || return 0
   local dom ip_dns ip_srv; dom="$(env_get DOMINIO)"
   [ "$dom" = "localhost" ] && return 0
-  ip_dns="$(getent ahostsv4 "$dom" | awk 'NR==1{print $1}')"
-  ip_srv="$(hostname -I | tr ' ' '\n' | grep -vE '^(10\.|127\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)' | grep -E '^[0-9.]+$' | head -1)"
+  # domínio ainda sem DNS é normal na primeira instalação: só avisa (nunca interrompe)
+  ip_dns="$(getent ahostsv4 "$dom" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+  ip_srv="$(hostname -I | tr ' ' '\n' | grep -vE '^(10\.|127\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)' | grep -E '^[0-9.]+$' | head -1 || true)"
   if [ -z "$ip_dns" ]; then aviso "O domínio $dom ainda não aponta para nenhum IP. Crie o registro DNS tipo A para ${ip_srv:-o IP do servidor}. O HTTPS é emitido assim que o DNS propagar."
   elif [ -n "$ip_srv" ] && [ "$ip_dns" != "$ip_srv" ]; then aviso "O domínio $dom aponta para $ip_dns, mas este servidor é $ip_srv. Corrija o registro A."
   else verde "DNS correto: $dom -> $ip_dns"; fi
