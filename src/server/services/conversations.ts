@@ -177,6 +177,42 @@ export async function sendFile(ctx: AuthContext, id: string, file: { name: strin
   return { messageId: out.messageId };
 }
 
+const MAX_AUDIO = 15 * 1024 * 1024;
+/** Áudio gravado pelo vendedor na conversa: vai como mensagem de voz e a cópia fica guardada para ouvir depois. */
+export async function sendAudio(ctx: AuthContext, id: string, audio: { mimetype: string; base64: string; seconds?: number }) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  if (!audio?.base64) throw invalid("Grave um áudio antes de enviar.");
+  if (audio.base64.length * 0.75 > MAX_AUDIO) throw invalid("Áudio maior que 15 MB. Grave um áudio mais curto.");
+  const mime = (audio.mimetype || "audio/webm").split(";")[0].trim().toLowerCase();
+  if (!mime.startsWith("audio/") && mime !== "video/webm") throw invalid("Formato de áudio não reconhecido.");
+  const secs = Math.max(0, Math.min(3600, Math.round(Number(audio.seconds) || 0)));
+  const label = secs ? `🎤 Áudio (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})` : "🎤 Áudio";
+  const out = await withScope(scopeOf(ctx), async (db) => {
+    const { c, info } = await prepareSend(db, ctx, id);
+    const creds = await credentialsOf(db, c.whatsapp_connection_id!);
+    const provider = PROVIDERS[creds.provider];
+    if (!provider.sendAudio) throw new AppError("INTEGRATION", "O envio de áudio ainda não está disponível para este tipo de conexão.");
+    const msgId = randomUUID();
+    await db.exec(`insert into messages (id, company_id, conversation_id, contact_id, direction, sender_type, sender_user_id, body, media_type, status)
+                   values ($1,$2,$3,$4,'outbound','user',$5,$6,'audio','queued')`, [msgId, companyId, id, c.contact_id, ctx.user.id, label]);
+    await storeMessageMedia(db, companyId, msgId, Buffer.from(audio.base64, "base64"), mime === "video/webm" ? "audio/webm" : mime, ctx.user.id);
+    try {
+      const r = await provider.sendAudio(creds, info.phone!, { mimetype: mime, base64: audio.base64 });
+      await db.exec(`update messages set status = 'sent', provider_message_id = $2 where id = $1`, [msgId, r.providerMessageId]);
+      await db.exec(`update conversations set last_message_at = now(), last_message_preview = $2 where id = $1`, [id, label]);
+    } catch (e) {
+      const msg = e instanceof ProviderError ? e.message : "Falha no envio.";
+      await db.exec(`update messages set status = 'failed', error = $2 where id = $1`, [msgId, msg]);
+      return { error: msg, messageId: msgId };
+    }
+    await afterHumanSend(db, ctx, id, c.contact_id);
+    return { error: null, messageId: msgId };
+  });
+  if (out.error) throw new AppError("INTEGRATION", `Áudio não enviado: ${out.error}`);
+  return { messageId: out.messageId };
+}
+
 /**
  * Arquivo de uma mídia da conversa, com as mesmas regras de acesso da conversa
  * (vendedor: só as conversas dele). Mensagens antigas sem arquivo são baixadas na hora.

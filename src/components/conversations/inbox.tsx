@@ -3,11 +3,11 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, RefreshCw, MessageSquareText, Paperclip, Search, Send, Smartphone, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
+import { ArrowLeft, Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, RefreshCw, MessageSquareText, Mic, Paperclip, Search, Send, Smartphone, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { TagChip } from "@/components/contacts/contacts-manager";
 import {
-  aiToggleAction, assumeAction, followUpAction, notesAction, opportunityAction, sendFileAction, sendMessageAction, statusAction, suggestAction, transferAction,
+  aiToggleAction, assumeAction, followUpAction, notesAction, opportunityAction, sendAudioAction, sendFileAction, sendMessageAction, statusAction, suggestAction, transferAction,
 } from "@/app/actions/conversations";
 import { bulkContactsAction } from "@/app/actions/contacts";
 import { formatPhone } from "@/lib/phone";
@@ -150,6 +150,76 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
   );
 }
 
+const MAX_REC_SECONDS = 300;
+const fmtSecs = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/** Grava uma mensagem de voz pelo microfone do navegador (máx. 5 min) e envia como áudio do WhatsApp. */
+function VoiceRecorder({ disabled, onSend, onError }: { disabled: boolean; onSend: (a: { mimetype: string; base64: string; seconds: number }) => Promise<void>; onError: (m: string) => void }) {
+  const [state, setState] = useState<"idle" | "asking" | "recording" | "sending">("idle");
+  const [secs, setSecs] = useState(0);
+  const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: number; started: number; cancel: boolean } | null>(null);
+  const stopAll = () => { const r = rec.current; if (!r) return; clearInterval(r.timer); r.stream.getTracks().forEach((t) => t.stop()); };
+  useEffect(() => () => { if (rec.current) { rec.current.cancel = true; if (rec.current.mr.state !== "inactive") rec.current.mr.stop(); stopAll(); } }, []);
+
+  const begin = async () => {
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined")
+      return onError("Este navegador não permite gravar áudio. Use o Chrome, Edge, Firefox ou Safari atualizado.");
+    setState("asking");
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) {
+      setState("idle");
+      const name = e instanceof DOMException ? e.name : "";
+      return onError(name === "NotAllowedError" || name === "SecurityError"
+        ? "O acesso ao microfone foi bloqueado. Clique no cadeado ao lado do endereço do site, permita o microfone e tente de novo."
+        : name === "NotFoundError" ? "Nenhum microfone foi encontrado neste aparelho." : "Não foi possível usar o microfone.");
+    }
+    const type = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
+    const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const r = { mr, stream, chunks: [] as Blob[], timer: 0, started: Date.now(), cancel: false };
+    rec.current = r;
+    mr.ondataavailable = (ev) => { if (ev.data.size) r.chunks.push(ev.data); };
+    mr.onstop = () => {
+      stopAll();
+      const seconds = Math.round((Date.now() - r.started) / 1000);
+      rec.current = null;
+      if (r.cancel) { setState("idle"); setSecs(0); return; }
+      const blob = new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] });
+      if (!blob.size || seconds < 1) { setState("idle"); setSecs(0); return onError("Áudio muito curto. Segure a gravação por pelo menos 1 segundo."); }
+      setState("sending");
+      const reader = new FileReader();
+      reader.onload = async () => {
+        await onSend({ mimetype: blob.type, base64: String(reader.result).split(",")[1] ?? "", seconds });
+        setState("idle"); setSecs(0);
+      };
+      reader.readAsDataURL(blob);
+    };
+    mr.start(1000);
+    setSecs(0); setState("recording");
+    r.timer = window.setInterval(() => {
+      const s = Math.round((Date.now() - r.started) / 1000);
+      setSecs(s);
+      if (s >= MAX_REC_SECONDS && mr.state !== "inactive") mr.stop();
+    }, 500);
+  };
+  const finish = (cancel: boolean) => { const r = rec.current; if (!r) return; r.cancel = cancel; if (r.mr.state !== "inactive") r.mr.stop(); };
+
+  if (state === "recording" || state === "sending") return (
+    <div className="flex h-11 items-center gap-2 rounded-lg border border-line bg-white px-2" data-testid="gravando-audio">
+      {state === "recording" ? <>
+        <button className="rounded-lg p-1.5 text-danger hover:bg-danger-light" onClick={() => finish(true)} aria-label="Cancelar gravação" title="Cancelar"><X className="h-5 w-5" /></button>
+        <span className="flex items-center gap-1.5 text-[14px] font-semibold tabular-nums text-danger" aria-live="polite"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" />{fmtSecs(secs)}</span>
+        <button className="rounded-lg bg-brand p-1.5 text-white hover:bg-brand-dark" onClick={() => finish(false)} aria-label="Enviar áudio" title="Enviar áudio"><Check className="h-5 w-5" /></button>
+      </> : <span className="flex items-center gap-1.5 px-1 text-[14px] text-muted"><Loader2 className="h-4 w-4 animate-spin" />Enviando áudio…</span>}
+    </div>
+  );
+  return (
+    <button className="rounded-lg p-2.5 text-muted hover:bg-surface hover:text-brand" title="Gravar áudio" aria-label="Gravar áudio" disabled={disabled || state === "asking"} onClick={begin}>
+      {state === "asking" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Mic className="h-5 w-5" />}
+    </button>
+  );
+}
+
 function StatusIcon({ m }: { m: MessageRow }) {
   if (m.direction !== "outbound") return null;
   if (m.status === "failed") return <AlertCircle className="h-4 w-4 text-danger" aria-label="Falhou" />;
@@ -226,6 +296,9 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
           {c.provider === "evolution" && <>
             <input ref={fileRef} type="file" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             <button className="rounded-lg p-2.5 text-muted hover:bg-surface hover:text-brand" title="Enviar arquivo ou imagem" aria-label="Enviar arquivo" disabled={pending} onClick={() => fileRef.current?.click()}><Paperclip className="h-5 w-5" /></button>
+            <VoiceRecorder disabled={pending} onError={setErr} onSend={(a) => new Promise<void>((done) => start(async () => {
+              setErr(null); const r = await sendAudioAction(c.id, a); if (!r.ok) setErr(r.error); else router.refresh(); done();
+            }))} />
           </>}
           {perms.canAiMessages && <button className="rounded-lg p-2.5 text-muted hover:bg-surface hover:text-brand" title="Sugerir resposta com IA" aria-label="Sugerir resposta com IA" disabled={pending}
             onClick={() => start(async () => { const r = await suggestAction(c.id); if (!r.ok) setErr(r.error); else setText(String(r.data)); })}><Sparkles className="h-5 w-5" /></button>}

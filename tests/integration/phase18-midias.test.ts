@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 import { closePool, SYSTEM, withScope } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
-import { getConversation, getMessageMedia, listConversations, sendFile, sendMessage } from "@/server/services/conversations";
+import { getConversation, getMessageMedia, listConversations, sendAudio, sendFile, sendMessage } from "@/server/services/conversations";
 import { mediaJob } from "@/server/services/media";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import type { AuthContext } from "@/server/auth/core";
@@ -114,5 +114,24 @@ describe("Mídias das conversas (imagem, áudio, vídeo, documento)", () => {
     const m = (await getConversation(gestor, conv.id)).messages.find((x) => x.id === r.messageId)!;
     expect(m).toMatchObject({ media_type: "image", media_state: "ready" });
     expect(Buffer.compare((await getMessageMedia(gestor, r.messageId)).file.content, PNG)).toBe(0);
+  });
+
+  it("áudio gravado na conversa: vai como mensagem de voz e fica guardado para ouvir", async () => {
+    const f = evolution({});
+    vi.stubGlobal("fetch", f);
+    const conv = (await listConversations(gestor, { filter: "all" })).find((c) => c.phone_e164 === "+5591933330001")!;
+    const WEBM = Buffer.from("webm-audio-gravado");
+    const r = await sendAudio(gestor, conv.id, { mimetype: "audio/webm;codecs=opus", base64: WEBM.toString("base64"), seconds: 75 });
+    const call = f.mock.calls.find(([u]) => String(u).includes(`/message/sendWhatsAppAudio/${instance}`))!;
+    expect(JSON.parse(String(call[1]?.body))).toMatchObject({ number: "5591933330001", audio: WEBM.toString("base64"), encoding: true });
+    const m = (await getConversation(gestor, conv.id)).messages.find((x) => x.id === r.messageId)!;
+    expect(m).toMatchObject({ media_type: "audio", media_state: "ready", status: "sent", body: "🎤 Áudio (1:15)" });
+    const file = await getMessageMedia(gestor, r.messageId);
+    expect(file.file.mime_type).toBe("audio/webm");
+    expect(Buffer.compare(file.file.content, WEBM)).toBe(0);
+    // validações
+    await expect(sendAudio(gestor, conv.id, { mimetype: "audio/webm", base64: "" })).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(sendAudio(gestor, conv.id, { mimetype: "application/x-msdownload", base64: "AAAA" })).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(sendAudio(outro, conv.id, { mimetype: "audio/webm", base64: "AAAA" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Envio de áudio gravado — Integração (1) ✅ (total 194/194) · E2E ✅ (69/69)
+Áudio gravado vai pela Evolution em `/message/sendWhatsAppAudio` (mensagem de voz, `encoding: true`) para o telefone do contato · mensagem fica "🎤 Áudio (1:15)", enviada e com o arquivo guardado (toca na conversa) · áudio vazio e formato que não é áudio recusados · outra empresa não envia na conversa.
+
 ## Correção do QR Code — Integração (2) ✅ (total 186/186) · E2E ✅ (69/69)
 Conexão já gravada quando a sessão é criada · reconexão apaga a sessão antiga e seus avisos viram "desconhecida" · diagnóstico mostra versão do servidor, limite e situação dos números (vendedor não acessa).
 

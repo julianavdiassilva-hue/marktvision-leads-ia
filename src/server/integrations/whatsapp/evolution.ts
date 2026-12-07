@@ -95,6 +95,13 @@ export const evolutionProvider: WhatsAppProvider = {
     if (!r.key?.id) throw new ProviderError("O servidor do WhatsApp não confirmou o envio do arquivo.", true);
     return { providerMessageId: r.key.id };
   },
+  async sendAudio(c, to, a) {
+    // mensagem de voz (com a onda sonora no WhatsApp); "encoding" converte o áudio do navegador (webm/mp4) para ogg/opus
+    const r = await evo<{ key?: { id?: string } }>(`/message/sendWhatsAppAudio/${encodeURIComponent(c.phoneNumberId)}`, {
+      method: "POST", timeoutMs: 120_000, body: { number: dest(to), audio: a.base64, encoding: true } });
+    if (!r.key?.id) throw new ProviderError("O servidor do WhatsApp não confirmou o envio do áudio.", true);
+    return { providerMessageId: r.key.id };
+  },
   async downloadMedia(c, ref) {
     // mensagem completa (chaves de criptografia da mídia) ou, para mensagens antigas, só o id (o servidor Evolution guarda as mensagens)
     const message = ref.raw ?? { key: { id: ref.providerMessageId } };

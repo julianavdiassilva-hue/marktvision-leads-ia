@@ -264,6 +264,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Gravar e enviar áudio nas conversas — ✅ (07/12/2026, aguardando atualização do servidor)
+- Botão de microfone ao lado do clipe (conexões por QR Code): grava pelo navegador (até 5 min), mostra o tempo, permite cancelar (X) ou enviar (✓).
+- O áudio chega ao cliente como mensagem de voz do WhatsApp (Evolution converte para ogg/opus) e a cópia fica guardada na conversa para ouvir depois.
+- Microfone liberado só para o próprio site (`Permissions-Policy: microphone=(self)`); mensagens claras quando o navegador bloqueia ou não há microfone.
+- Ouvir áudios recebidos e enviados já funcionava pelo player da conversa.
+
 ## Campanha: escolha dos números e delay mais claros — ✅ (07/12/2026, aguardando atualização do servidor)
 - Etapa 5 da campanha refeita: todos os números aparecem com caixa de marcar (até 5); a ordem marcada (1º, 2º, 3º) é a ordem do rodízio, com resumo "A → B → C → A…". Antes o rodízio só aparecia depois de escolher o número principal.
 - "Tempo entre uma mensagem e outra": botões 10 s, 20 s, 30 s, 45 s, 1 min, 90 s, 2 min; ou variar entre mínimo e máximo (atalhos Mais seguro/Moderado/Rápido).

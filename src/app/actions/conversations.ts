@@ -1,13 +1,16 @@
 "use server";
 import { runAction } from "@/server/action";
 import {
-  assumeConversation, createOpportunityFromConversation, deleteQuickReply, saveContactNotes, saveQuickReply, sendFile, sendMessage,
+  assumeConversation, createOpportunityFromConversation, deleteQuickReply, saveContactNotes, saveQuickReply, sendAudio, sendFile, sendMessage,
   setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation, distributePendingNow, redistributeConversations,
 } from "@/server/services/conversations";
 
 export async function sendMessageAction(id: string, body: string) { return runAction(async (ctx) => { await sendMessage(ctx, id, body); }); }
 export async function sendFileAction(id: string, file: { name: string; type: string; base64: string; caption?: string }) {
   return runAction(async (ctx) => { await sendFile(ctx, id, file); return { message: "Arquivo enviado." }; });
+}
+export async function sendAudioAction(id: string, audio: { mimetype: string; base64: string; seconds?: number }) {
+  return runAction(async (ctx) => { await sendAudio(ctx, id, audio); return { message: "Áudio enviado." }; });
 }
 export async function transferAction(id: string, userId: string | null) { return runAction(async (ctx) => { await transferConversation(ctx, id, userId); return { message: "Conversa transferida." }; }); }
 export async function assumeAction(id: string) { return runAction(async (ctx) => { await assumeConversation(ctx, id); return { message: "Você assumiu o atendimento. A IA foi pausada nesta conversa." }; }); }

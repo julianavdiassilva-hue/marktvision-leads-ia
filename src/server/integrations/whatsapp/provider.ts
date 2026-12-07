@@ -27,6 +27,8 @@ export interface WhatsAppProvider {
   /** Arquivos/imagens (opcional por provedor). */
   sendMedia?(c: ProviderCredentials, toE164: string, m: { type: "image" | "document" | "video" | "audio"; mimetype: string; base64: string; fileName: string; caption?: string }): Promise<SendResult>;
   /** Baixa o arquivo de uma mídia recebida/enviada (imagem, áudio, vídeo, documento, figurinha). */
+  /** Áudio gravado na plataforma, enviado como mensagem de voz (o servidor converte para o formato do WhatsApp). */
+  sendAudio?(c: ProviderCredentials, toE164: string, a: { mimetype: string; base64: string }): Promise<SendResult>;
   downloadMedia?(c: ProviderCredentials, ref: MediaRef): Promise<DownloadedMedia>;
 }
 
