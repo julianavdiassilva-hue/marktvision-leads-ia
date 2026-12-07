@@ -1,25 +1,47 @@
 import { requireModulePage } from "@/server/auth/next";
-import { isCompanyAdmin } from "@/server/guards";
+import { hasFeature, isCompanyAdmin } from "@/server/guards";
 import { getBoard, LOST_REASONS } from "@/server/services/crm";
-import { teamOptions } from "@/server/services/contacts";
-import { PageHeader } from "@/components/ui";
-import { CrmBoard } from "@/components/crm/board";
+import { crmAgenda, crmDashboard, crmFilterOptions, crmKpis, crmList, dealDetail, listSavedFilters } from "@/server/services/crm-workspace";
+import { CrmWorkspace, type View } from "@/components/crm/workspace";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { fmtMoney } from "@/lib/format";
+import { pickFilters } from "@/lib/crm";
+import { AppError } from "@/server/errors";
 
 export const metadata = { title: "CRM Comercial" };
 
-export default async function CrmPage({ searchParams }: { searchParams: Promise<{ v?: string; q?: string; vendedor?: string }> }) {
+const VIEWS: View[] = ["kanban", "lista", "agenda", "dashboard"];
+
+export default async function CrmPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireModulePage(["crm"]);
   const sp = await searchParams;
-  const view = sp.v === "lista" ? "lista" : "kanban";
-  const [board, team] = await Promise.all([getBoard(ctx, { q: sp.q, ownerId: sp.vendedor, status: view === "lista" ? "all" : "open" }), teamOptions(ctx)]);
-  const open = board.cards.filter((c) => c.status === "open");
+  const one = (k: string) => { const v = sp[k]; return Array.isArray(v) ? v[0] : v; };
+  const view = (VIEWS.includes(one("v") as View) ? one("v") : "kanban") as View;
+  const filters = pickFilters(sp);
+  const sort = one("ordem") ?? "recentes";
+  const dealId = one("deal");
+
+  const board = await getBoard(ctx, { ...filters, scope: "board" });
+  const f = { ...filters, funil: board.pipeline.id };
+  const [kpis, list, agenda, dashboard, options, saved, detail] = await Promise.all([
+    crmKpis(ctx, f),
+    view === "lista" ? crmList(ctx, f, sort) : null,
+    view === "agenda" ? crmAgenda(ctx, f) : null,
+    view === "dashboard" ? crmDashboard(ctx, f) : null,
+    crmFilterOptions(ctx, board.pipeline.id),
+    listSavedFilters(ctx),
+    // negociação inexistente ou de outro vendedor: o painel simplesmente não abre
+    dealId ? dealDetail(ctx, dealId).catch((e) => { if (e instanceof AppError) return null; throw e; }) : null,
+  ]);
+
   return (
     <>
-      <AutoRefresh seconds={20} />
-      <PageHeader title="CRM Comercial" description={`${open.length} negociação(ões) em aberto · ${fmtMoney(open.reduce((a, c) => a + Number(c.value ?? 0), 0))} em negociação. Arraste os cartões entre as etapas.`} />
-      <CrmBoard stages={board.stages} cards={board.cards} team={team} view={view} isAdmin={isCompanyAdmin(ctx)} isSeller={ctx.role === "seller"} lostReasons={LOST_REASONS} />
+      <AutoRefresh seconds={30} />
+      <CrmWorkspace
+        view={view} filters={filters} sort={sort} dealTab={one("aba")}
+        pipeline={board.pipeline} pipelines={board.pipelines} stages={board.stages} cards={board.cards} cardFields={board.cardFields} automation={board.automation}
+        kpis={kpis} list={list} agenda={agenda} dashboard={dashboard} options={options} saved={saved} detail={detail}
+        isAdmin={isCompanyAdmin(ctx)} isSeller={ctx.role === "seller"} canWhatsapp={hasFeature(ctx, "conversations")} lostReasons={LOST_REASONS}
+      />
     </>
   );
 }

@@ -33,6 +33,14 @@ async function login(page: Page, user: string, pass: string) {
   await page.fill("#password", pass);
   await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login") && u.pathname !== "/", { timeout: 15000 }), page.click("button[type=submit]")]);
 }
+/** Arrasta como um usuário (movimento em etapas), disparando o arrastar-e-soltar nativo do navegador. */
+async function dragCard(page: Page, from: ReturnType<Page["getByTestId"]>, to: ReturnType<Page["getByTestId"]>) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!, b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + 40, a.y + 20); await page.mouse.down();
+  await page.mouse.move(a.x + 60, a.y + 30, { steps: 5 });
+  await page.mouse.move(b.x + b.width / 2, b.y + Math.min(150, b.height / 2), { steps: 10 }); await page.mouse.up();
+}
 const navLabels = async (page: Page) => (await page.locator("aside nav ul a").allInnerTexts()).map((t) => t.replace(/F\d+$/, "").trim());
 
 async function main() {
@@ -499,16 +507,18 @@ async function main() {
       await page.goto(`${BASE}/crm`);
       const card = page.getByTestId("card-Carlos Comprador");
       await card.waitFor();
-      await card.dragTo(page.getByTestId("etapa-Primeiro contato"));
+      await dragCard(page, card, page.getByTestId("etapa-Primeiro contato"));
       await page.getByTestId("etapa-Primeiro contato").getByTestId("card-Carlos Comprador").waitFor();
+      await page.getByTestId("crm-kpis").getByText("Em andamento").waitFor();
       await page.getByTestId("card-Carlos Comprador").click();
+      // painel lateral abre sem sair do Kanban
+      await page.getByRole("dialog", { name: /Negociação Carlos Comprador/ }).waitFor();
       await page.selectOption("#e-stage", { label: "Em negociação" });
       await page.getByTestId("etapa-Em negociação").getByTestId("card-Carlos Comprador").waitFor();
-      await page.getByTestId("card-Carlos Comprador").click();
       await page.selectOption("#e-stage", { label: "Venda realizada" });
       await page.getByRole("dialog", { name: "Registrar venda" }).waitFor();
       await page.fill("#win-amount", "2.400,00");
-      await page.getByRole("dialog").getByRole("button", { name: "Registrar venda" }).click();
+      await page.getByRole("dialog", { name: "Registrar venda" }).getByRole("button", { name: "Registrar venda" }).click();
       await page.getByText(/Venda registrada!/).waitFor();
       await page.getByTestId("etapa-Venda realizada").getByText("R$ 2.400,00").first().waitFor();
       await page.screenshot({ path: `${SHOTS}/18-crm-kanban.png` });
@@ -519,6 +529,52 @@ async function main() {
       await page.goto(`${BASE}/equipe`);
       await page.getByRole("row", { name: /Sara Vendas/ }).getByText("R$ 2.400,00").waitFor();
       await page.screenshot({ path: `${SHOTS}/19-equipe.png`, fullPage: true });
+    });
+    await step("CRM: painel lateral com anotação, tarefa e histórico; Agenda e Dashboard", async () => {
+      await page.goto(`${BASE}/crm`);
+      await page.getByTestId("card-Carlos Comprador").click();
+      const drawer = page.getByRole("dialog", { name: /Negociação Carlos Comprador/ });
+      await drawer.waitFor();
+      await drawer.getByRole("button", { name: "Anotações" }).click();
+      await page.fill("#note-body", "Cliente pediu instalação na próxima semana.");
+      await drawer.getByRole("button", { name: "Salvar anotação" }).click();
+      await page.getByText("Anotação registrada.").waitFor();
+      await drawer.getByText("Cliente pediu instalação na próxima semana.").waitFor();
+      await drawer.getByRole("button", { name: "Tarefas e agenda" }).click();
+      await drawer.getByLabel("Nova tarefa").fill("Confirmar endereço da instalação");
+      await drawer.getByRole("button", { name: "Criar tarefa" }).click();
+      await page.getByText("Tarefa criada.").waitFor();
+      await drawer.getByRole("button", { name: "Histórico" }).click();
+      const hist = drawer.getByRole("list", { name: "Histórico da negociação" });
+      await hist.getByText(/Movida de "Primeiro contato" para "Em negociação"/).waitFor();
+      await hist.getByText(/^Venda realizada/).first().waitFor();
+      await page.screenshot({ path: `${SHOTS}/18b-crm-painel.png` });
+      await drawer.getByRole("button", { name: "Fechar" }).click();
+      await drawer.waitFor({ state: "detached" });
+      await page.goto(`${BASE}/crm?v=agenda`);
+      await page.getByTestId("agenda").getByText("Confirmar endereço da instalação").waitFor();
+      await page.goto(`${BASE}/crm?v=dashboard`);
+      await page.getByTestId("crm-dashboard").getByText("Faturamento no período").waitFor();
+      await page.getByTestId("crm-dashboard").getByText("R$ 2.400,00").first().waitFor();
+      await page.screenshot({ path: `${SHOTS}/18c-crm-dashboard.png`, fullPage: true });
+    });
+    await step("CRM: administradora cria etapa com prazo e filtros preservados entre as visões", async () => {
+      await page.goto(`${BASE}/crm`);
+      await page.getByRole("button", { name: "Personalizar" }).click();
+      await page.getByRole("button", { name: "Nova etapa" }).click();
+      await page.fill("#st-name", "Visita técnica");
+      await page.fill("#st-sla", "48");
+      await page.getByRole("button", { name: "Salvar etapa" }).click();
+      await page.getByText("Etapa salva.").first().waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByTestId("etapa-Visita técnica").waitFor();
+      await page.getByLabel("Origem").selectOption("whatsapp");
+      await page.waitForURL(/origem=whatsapp/);
+      await page.getByRole("button", { name: "Lista" }).click();
+      await page.waitForURL(/v=lista/);
+      assert(page.url().includes("origem=whatsapp"), "filtro perdido ao trocar de visão");
+      await page.getByRole("button", { name: /Limpar filtros/ }).click();
+      await page.waitForURL((u) => !u.search.includes("origem="));
     });
     await step("distribuição de leads entre vendedores pela tela de contatos", async () => {
       await page.goto(`${BASE}/contatos?responsavel=none`);

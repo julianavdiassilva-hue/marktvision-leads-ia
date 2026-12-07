@@ -206,6 +206,24 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Resultados por número na página da campanha (enviadas, responderam, falhas) | ✅ |
 | Campanhas com modelo da API oficial da Meta continuam com um único número | ✅ |
 
+## Reformulação do CRM Comercial — ✅ (07/12/2026, aguardando atualização do servidor)
+| Item | Status |
+|---|---|
+| Novo layout: fundo branco, colunas cinza-claro, cartões brancos compactos, identidade verde (respeita a identidade visual da empresa) | ✅ |
+| Faixa de indicadores reais que respeita os filtros (total, novos hoje, em andamento, valor em negociação, vendas, faturamento, conversão, sem atendimento, atrasados) | ✅ |
+| 8 etapas padrão com cores (Novo lead … Venda realizada, Venda perdida); funis existentes ajustados sem perder negociações | ✅ |
+| Kanban com arrastar-e-soltar salvo, contagem e valor por coluna, botão adicionar e menu de configuração por etapa, rolagem própria por coluna e horizontal | ✅ |
+| Cartões com cliente/empresa, telefone, produto, valor, origem, vendedor (iniciais), entrada, tempo na etapa, última interação, próximo retorno, prioridade e cor da situação (verde/amarelo/vermelho/cinza) | ✅ |
+| Ações rápidas no cartão: WhatsApp, ligação, anotação, agendar retorno, editar | ✅ |
+| Painel lateral: dados do cliente, histórico/movimentações, conversa do WhatsApp, anotações, tarefas, agenda, propostas, trocar vendedor (admin), trocar etapa, registrar venda/perda | ✅ |
+| Filtros (busca, empresa, vendedor, período, origem, campanha, produto, etapa, prioridade, atrasados, sem movimentação), limpar e filtros salvos por usuário | ✅ |
+| Visões Kanban, Lista (com ordenação), Agenda e Dashboard preservando os filtros | ✅ |
+| Personalização (admin): vários funis, criar/renomear/recolorir/reordenar/excluir etapas (com transferência das negociações), prazo (SLA) por etapa, campos dos cartões | ✅ |
+| Automações a cada 5 min: lead sem atendimento, retorno atrasado e lembrete, negociação parada, prazo da etapa, tarefa vencida, gargalos para o gestor — alertas no sino com som | ✅ |
+| Motivo de perda obrigatório; movimentações registradas no histórico automaticamente | ✅ |
+| Dashboard: funil, vendas por dia e por mês, por vendedor (ranking), por campanha, conversão por origem, metas x realizado, previsão de faturamento, tempo médio de fechamento, motivos de perda, gargalos por etapa | ✅ |
+| Vendedor vê somente as próprias negociações (serviço + RLS); distribuição automática mantida | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

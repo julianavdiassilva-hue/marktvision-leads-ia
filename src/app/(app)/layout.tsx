@@ -53,7 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       companies={companies}
       isPlatformAdmin={ctx.user.isPlatformAdmin}
       brand={brand ? { name: brand.displayName ?? brand.companyName, logoUrl: brand.logoUrl } : null}
-      notices={ctx.company && ctx.features.includes("conversations") ? { admin: isCompanyAdmin(ctx) } : null}
+      notices={ctx.company && (ctx.features.includes("conversations") || ctx.features.includes("crm")) ? { admin: isCompanyAdmin(ctx) } : null}
     >
       {children}
     </Shell>

@@ -8,7 +8,7 @@ import {
   MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Tags, UserCog, UserRound, Users, X, Loader2,
 } from "lucide-react";
 import { BrandLogo, isPlatformPanel, type BrandView } from "./brand";
-import { LeadNotifier } from "./lead-notifier";
+import { LeadNotifier, NotificationBell } from "./lead-notifier";
 import { logoutAction, switchCompanyAction } from "@/app/actions/auth";
 
 const ICONS = { Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, Megaphone, MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Tags, UserCog, UserRound, Users };
@@ -20,6 +20,7 @@ export function Shell({ main, platform, user, company, companies, isPlatformAdmi
   isPlatformAdmin: boolean; brand?: BrandView; notices?: { admin: boolean } | null; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const pathname = usePathname();
   if (isPlatformPanel(pathname)) brand = null; // painel do administrador geral: sempre Marktvision
   const nav = (
@@ -68,9 +69,10 @@ export function Shell({ main, platform, user, company, companies, isPlatformAdmi
           {isPlatformAdmin ? <CompanySwitcher company={company} companies={companies} /> : (
             <p className="text-[15px] text-muted">Empresa: <span className="font-semibold text-ink">{brand?.name ?? company?.name}</span></p>
           )}
+          {notices && <div className="ml-auto"><NotificationBell unread={unread} /></div>}
         </header>
         <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8">{children}</main>
-        {notices && <LeadNotifier admin={notices.admin} />}
+        {notices && <LeadNotifier admin={notices.admin} onUnread={setUnread} />}
       </div>
     </div>
   );

@@ -78,9 +78,15 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 ## 0012 — Distribuições de leads
 `lead_assignments` (company_id, conversation_id, contact_id, user_id, reason auto|history|transfer|assumed, assigned_by, preview, created_at) com RLS `tenant_isolation`: base do painel "Leads distribuídos" e dos avisos em tempo real (`/api/notificacoes`).
 
+## 0013 — CRM reformulado
+- `pipelines.settings` (campos dos cartões) e `position`; `pipeline_stages.sla_hours` (prazo por etapa).
+- `opportunities`: `priority` (low/normal/high), `product`, `stage_entered_at`, `last_activity_at`.
+- `crm_activities` (anotação, ligação, tarefa, proposta, movimentação, venda, perda, troca de responsável, retorno) · `crm_saved_filters` (por usuário) · `crm_settings` (automações por empresa) · `notifications` (alertas do sino, `dedupe_key` única por usuário). Todas com `company_id` + RLS `tenant_isolation`.
+- Funil padrão com 8 etapas coloridas; funis existentes: "Aguardando retorno" vazio removido, "Perdido" → "Venda perdida".
+
 ## Triggers
 - `set_updated_at` em tabelas editáveis.
-- `create_default_pipeline` (após inserir empresa): funil com 9 etapas (Novo lead … Venda realizada, Perdido) + `ai_settings`.
+- `create_default_pipeline` (após inserir empresa): funil com 8 etapas (Novo lead … Venda realizada, Venda perdida — desde a 0013) + `ai_settings`.
 
 ## Comandos
 ```

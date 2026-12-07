@@ -36,7 +36,7 @@ export function StatusDot({ active }: { active: boolean }) {
 }
 
 export function Panel({ title, description, actions, children, className, padded = true }: {
-  title?: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean;
+  title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean;
 }) {
   return (
     <section className={clsx("panel", className)}>

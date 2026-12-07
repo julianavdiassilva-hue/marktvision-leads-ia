@@ -14,6 +14,7 @@ import { processWhatsAppWebhook } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
 import { dispatchSettings } from "@/lib/dispatch";
+import { runCrmAutomations } from "../services/crm-automations";
 import { aiReplyJob } from "../services/ai-agent";
 
 type Job = { id: number; company_id: string | null; type: string; payload: Record<string, unknown>; attempts: number; max_attempts: number };
@@ -193,7 +194,15 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   "whatsapp.send_text": sendText,
   "whatsapp.coexistence_sync": coexistenceSync,
   "ai.reply": async (job) => { await aiReplyJob(String(job.payload.conversationId)); },
+  // automações comerciais do CRM: alertas a cada 5 minutos (o próprio trabalho se reagenda)
+  "crm.automations": async () => { await runCrmAutomations(); return { rescheduleSeconds: 300 }; },
 };
+
+/** Garante o trabalho recorrente das automações do CRM (um só, mesmo com vários servidores). */
+export async function ensureRecurringJobs() {
+  await withScope(SYSTEM, (db) => db.exec(
+    `insert into jobs (type, payload, dedupe_key, run_at) values ('crm.automations', '{}', 'crm.automations', now() + interval '1 minute') on conflict do nothing`));
+}
 
 async function reprocessWebhooks() {
   const evs = await withScope(SYSTEM, (db) => db.query<{ id: number; payload: unknown; provider: string }>(
@@ -242,6 +251,7 @@ let timer: NodeJS.Timeout | null = null;
 let busy = false;
 export function startWorker(intervalMs = 5000) {
   if (timer) return;
+  ensureRecurringJobs().catch((e) => console.error("[worker] automações do CRM", e));
   timer = setInterval(async () => {
     if (busy) return;
     busy = true;
