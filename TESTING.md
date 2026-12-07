@@ -114,7 +114,8 @@ Períodos rápidos no horário local · leads do disparo x espontâneos, respond
 ## Modelo de planilha — Integração (1) ✅ (total 180/180) · E2E (1) ✅ (total 68/68)
 Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automaticamente. E2E: baixa CSV ("Nome;Telefone") e Excel (abas Contatos e Instruções), envia o próprio modelo e as 2 colunas são associadas sem ajuste; prévia com 2 contatos novos.
 
-## Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
+## Número antigo e pendentes — Integração (4) — inclui: desconectar o número tira as conversas dele da Central; consultas do `servidor.sh diagnostico` conferidas no banco de teste.
+## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
 ## Correção do QR Code — Integração (2) ✅ (total 186/186) · E2E ✅ (69/69)

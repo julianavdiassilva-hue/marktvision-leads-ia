@@ -5,7 +5,7 @@ import { createCompany } from "@/server/services/companies";
 import { createContact, listContacts } from "@/server/services/contacts";
 import { distributePendingNow, listConversations, pendingDistribution } from "@/server/services/conversations";
 import { createUser, setUserActive } from "@/server/services/users";
-import { archiveConversationsOf } from "@/server/services/whatsapp";
+import { archiveConversationsOf, disconnectNumber } from "@/server/services/whatsapp";
 import { ensureConversation } from "@/server/messaging";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import type { AuthContext } from "@/server/auth/core";
@@ -130,5 +130,12 @@ describe("Distribuição automática de leads do WhatsApp", () => {
     expect(await archiveConversationsOf(gestor, connId)).toBe(2);
     expect(await listConversations(gestor, { filter: "all" })).toEqual([]);
     await expect(archiveConversationsOf(v1, connId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("número desconectado: conversas dele saem da Central", async () => {
+    await inbound(inst, "5591911110050", "Cliente Antes Desconectar");
+    expect((await listConversations(gestor, { filter: "all" })).length).toBe(1);
+    await disconnectNumber(gestor, connId);
+    expect(await listConversations(gestor, { filter: "all" })).toEqual([]);
   });
 });

@@ -239,6 +239,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Limpeza automática e diagnóstico no terminal — ✅ (07/12/2026, aguardando atualização do servidor)
+- Migração 0016: arquiva (tira da Central) as conversas de números desconectados ou excluídos — roda sozinha na atualização.
+- Desconectar um número (pela plataforma ou no celular) arquiva as conversas dele; nova mensagem para um número conectado traz a conversa de volta.
+- `./servidor.sh diagnostico`: números (situação, conversas na Central, último erro), vendedores ativos, últimos avisos do WhatsApp recebidos e erros recentes do servidor de conexão. Somente leitura.
+
 ## Conversas: número antigo fora da Central e distribuição das não respondidas — ✅ (07/12/2026, aguardando atualização do servidor)
 - Migração 0015: `conversations.archived_at`. Conversas arquivadas saem da Central (todas as abas, contador de não lidas, distribuição); o histórico continua no contato e nos relatórios. Nova mensagem do cliente desarquiva.
 - Arquivamento automático quando OUTRO número é conectado no lugar (o celular conectado mudou) e ao excluir um número; botão "Arquivar conversas antigas" no cartão do número (WhatsApp Comercial).

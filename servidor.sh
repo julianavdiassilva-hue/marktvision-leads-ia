@@ -4,6 +4,7 @@
 # Uso: sudo ./servidor.sh <ação>
 #   instalar    prepara o servidor (Docker, firewall, senhas), publica no domínio com HTTPS e cria o admin geral
 #   iniciar | parar | reiniciar | status | logs
+#   diagnostico  situação dos números de WhatsApp, vendedores e últimos avisos recebidos (somente leitura)
 #   backup      backup imediato (banco + sessões do WhatsApp) em ./backups/manual
 #   restaurar   volta os dados de um backup (faz backup do estado atual antes)
 #   atualizar   baixa a versão mais nova do GitHub (backup antes; dados preservados)
@@ -253,6 +254,27 @@ status() {
   conferir_dns; mostrar_endereco
 }
 
+# Diagnóstico do WhatsApp (somente leitura): números, conversas visíveis, vendedores e últimos avisos recebidos.
+diagnostico() {
+  local q='compose exec -T postgres psql -U mv_owner -d marktvision -P pager=off -c'
+  titulo "Números de WhatsApp"
+  $q "select co.name as empresa, w.display_name as numero, w.phone_number as telefone, w.status as situacao,
+             coalesce(w.settings->>'campaigns','true') as faz_disparos, to_char(w.last_sync_at at time zone 'America/Belem','DD/MM HH24:MI') as ultima_atividade,
+             (select count(*) from conversations c where c.whatsapp_connection_id = w.id and c.archived_at is null) as conversas_na_central,
+             left(coalesce(w.last_error,''),70) as ultimo_erro
+        from whatsapp_connections w join companies co on co.id = w.company_id order by co.name, w.created_at"
+  titulo "Vendedores ativos por empresa"
+  $q "select co.name as empresa, count(*) filter (where cm.role='seller' and cm.is_active and u.is_active) as vendedores_ativos,
+             (select count(*) from conversations c where c.company_id = co.id and c.archived_at is null and c.assigned_user_id is null and c.status <> 'closed') as sem_responsavel
+        from companies co left join company_memberships cm on cm.company_id = co.id left join users u on u.id = cm.user_id group by co.id order by co.name"
+  titulo "Últimos avisos do WhatsApp recebidos"
+  $q "select to_char(received_at at time zone 'America/Belem','DD/MM HH24:MI:SS') as quando, payload->>'event' as evento, payload->>'instance' as sessao,
+             case when processed_at is not null then 'ok' else left(coalesce(error,'pendente'),60) end as resultado
+        from webhook_events where provider='evolution' order by id desc limit 12"
+  titulo "Erros recentes do servidor de conexão"
+  compose logs --tail 300 evolution 2>/dev/null | grep -iE "error|erro|401|refused" | tail -8 || true
+}
+
 ACAO="${1:-}"; shift || true
 case "$ACAO" in
   instalar) instalar ;;
@@ -260,6 +282,7 @@ case "$ACAO" in
   parar) exige_root; compose stop; verde "Sistema parado. Os dados continuam salvos." ;;
   reiniciar) exige_root; compose restart; aguardar_app ;;
   status) status ;;
+  diagnostico) diagnostico ;;
   logs) compose logs --tail 200 -f "${1:-app}" ;;
   backup) exige_root; backup_agora "manual" ;;
   restaurar) restaurar ;;

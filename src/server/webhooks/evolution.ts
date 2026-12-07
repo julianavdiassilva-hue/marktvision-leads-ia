@@ -85,6 +85,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
         await distributePending(db, conn.company_id, conn.id); // conversas não respondidas que já estavam no sistema
       } else if (d.state === "close") {
         const loggedOut = d.statusReason === 401;
+        if (loggedOut) await archiveConnectionConversations(db, conn.id); // desconectado no celular: conversas saem da Central
         await db.exec(`update whatsapp_connections set status = $2, last_error = $3 where id = $1 and status <> 'pending'`,
           [conn.id, loggedOut ? "disconnected" : "error", loggedOut ? "O WhatsApp foi desconectado no celular (Aparelhos conectados). Gere um novo QR Code para reconectar." : "Conexão com o WhatsApp interrompida. O servidor tenta reconectar automaticamente."]);
       }

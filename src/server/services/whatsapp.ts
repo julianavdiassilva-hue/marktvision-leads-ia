@@ -158,7 +158,10 @@ export async function disconnectNumber(ctx: AuthContext, id: string, remove = fa
       await archiveConnectionConversations(db, id); // conversas do número excluído saem da Central
       await db.exec(`delete from whatsapp_connections where id = $1`, [id]);
     }
-    else await db.exec(`update whatsapp_connections set status='disconnected', credentials_encrypted=null, last_error=null where id = $1`, [id]);
+    else {
+      await db.exec(`update whatsapp_connections set status='disconnected', credentials_encrypted=null, last_error=null where id = $1`, [id]);
+      await archiveConnectionConversations(db, id); // número desconectado: conversas saem da Central (histórico mantido)
+    }
     await audit(db, ctx, remove ? "whatsapp.delete" : "whatsapp.disconnect", { type: "whatsapp_connection", id });
   });
 }
