@@ -239,6 +239,13 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Modelo de planilha para importação — ✅ (07/12/2026, aguardando atualização do servidor)
+| Item | Status |
+|---|---|
+| Botões "Baixar modelo (Excel)" e "Baixar modelo (CSV)" na etapa 1 da importação (gerados no navegador, sem custo) | ✅ |
+| Modelo com as colunas reconhecidas automaticamente, 2 linhas de exemplo e aba "Instruções" (Excel) | ✅ |
+| Quadro na tela explicando cada coluna, com exemplo e regras (o que é obrigatório) | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

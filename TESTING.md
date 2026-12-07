@@ -111,6 +111,9 @@ Filtros e indicadores · situação do atendimento (atrasado/próximo/não inici
 ## Relatórios detalhados — Integração (6) ✅ (total 179/179) · E2E (1) ✅ (total 67/67)
 Períodos rápidos no horário local · leads do disparo x espontâneos, respondidos e tempo da 1ª resposta · agrupamento por mês e semana · vendedora vê só os próprios números · disparos com taxa de resposta · lista de quem respondeu com vendedor · mensagens por remetente e recebidas do disparo x normais (CSV com total) · vendedor por dia (atendidos, pendentes) · desempenho com nível · visão geral · funil · isolamento entre empresas. E2E: abas, período "Últimos 7 dias" com 7 linhas, agrupar por semana, mensagens, quem respondeu, vendedor por dia, desempenho e visão geral. Observação: o passo de pré-visualização da campanha falhou uma vez por corrida de digitação (vírgula perdida) e passou na repetição — instabilidade do teste, não do sistema.
 
+## Modelo de planilha — Integração (1) ✅ (total 180/180) · E2E (1) ✅ (total 68/68)
+Modelo cobre todos os campos importáveis e cada cabeçalho é reconhecido no campo certo. E2E: baixa CSV (cabeçalho com ";") e Excel (abas Contatos e Instruções), envia o próprio modelo e todas as 11 colunas são associadas sem ajuste; prévia com 2 contatos novos.
+
 ## Instalação local (Docker) — executada neste ambiente
 Conjunto completo (aplicação + PostgreSQL + Evolution v2.3.8 + backup) com Docker Compose: saúde dos serviços, usuário de banco sem superpoderes, migrações, criação de administrador (senha fraca recusada), backup automático, 3 vendedores simultâneos isolados, sessão do WhatsApp criada automaticamente, persistência após desligar/religar ✅. Não executado aqui: scripts .bat/PowerShell (não há Windows) e leitura real do QR (rede do WhatsApp bloqueada).
 

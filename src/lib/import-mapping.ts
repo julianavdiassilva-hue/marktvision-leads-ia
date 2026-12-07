@@ -32,3 +32,18 @@ export function suggestMapping(headers: string[]): Partial<Record<ImportField, n
 }
 
 export const MAX_IMPORT_ROWS = 20000;
+
+/** Modelo de planilha para download: cabeçalhos reconhecidos automaticamente + explicação de cada coluna. */
+export const TEMPLATE_COLUMNS: { header: string; field: ImportField; hint: string; example: [string, string] }[] = [
+  { header: "Nome", field: "name", hint: "Nome do contato", example: ["Maria Exemplo", "João Exemplo"] },
+  { header: "Telefone", field: "phone", hint: "Com DDD. Ex.: (91) 98888-7777 ou 91988887777", example: ["(91) 98888-7777", "91 3222-1111"] },
+  { header: "WhatsApp", field: "whatsapp", hint: "Com DDD, se for diferente do telefone", example: ["(91) 98888-7777", ""] },
+  { header: "Empresa", field: "organization", hint: "Nome da empresa do cliente", example: ["Clínica Exemplo", "Padaria Exemplo"] },
+  { header: "E-mail", field: "email", hint: "E-mail do contato", example: ["maria@exemplo.com.br", ""] },
+  { header: "Cidade", field: "city", hint: "Cidade", example: ["Belém", "Ananindeua"] },
+  { header: "UF", field: "state", hint: "Sigla do estado (PA, SP…)", example: ["PA", "PA"] },
+  { header: "Bairro", field: "neighborhood", hint: "Bairro", example: ["Umarizal", ""] },
+  { header: "Endereço", field: "address", hint: "Rua e número", example: ["Av. Exemplo, 100", ""] },
+  { header: "Segmento", field: "category", hint: "Ramo de atividade", example: ["Saúde", "Alimentação"] },
+  { header: "Observações", field: "notes", hint: "Qualquer informação adicional", example: ["Linha de exemplo — apague antes de importar", "Linha de exemplo — apague antes de importar"] },
+];

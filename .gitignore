@@ -10,6 +10,7 @@ next-env.d.ts
 tsconfig.tsbuildinfo
 /backup/
 docs/teste-import.*
+docs/modelo-baixado.xlsx
 /logs/
 ENDERECOS.txt
 /backups/

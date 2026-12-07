@@ -2,11 +2,11 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { DestinationPicker, destinationOpts, type Destination } from "./destination";
 import { analyzeImportAction, runImportAction } from "@/app/actions/prospecting";
-import { IMPORT_FIELDS, MAX_IMPORT_ROWS, suggestMapping, type ImportField } from "@/lib/import-mapping";
+import { IMPORT_FIELDS, MAX_IMPORT_ROWS, suggestMapping, TEMPLATE_COLUMNS, type ImportField } from "@/lib/import-mapping";
 import { formatPhone } from "@/lib/phone";
 import { fmtInt } from "@/lib/format";
 import type { AnalyzedRow } from "@/server/services/imports";
@@ -40,6 +40,34 @@ async function parseFile(file: File): Promise<Parsed> {
   const rows = clean.slice(1);
   if (rows.length > MAX_IMPORT_ROWS) throw new Error(`A planilha tem ${fmtInt(rows.length)} linhas. Divida em arquivos de até ${fmtInt(MAX_IMPORT_ROWS)} linhas.`);
   return { fileName: file.name, headers, rows };
+}
+
+/** Gera o modelo no navegador (Excel com aba de instruções, ou CSV com ";" para o Excel em português). */
+async function downloadTemplate(kind: "xlsx" | "csv") {
+  const XLSX = await import("xlsx");
+  const rows = [TEMPLATE_COLUMNS.map((c) => c.header), TEMPLATE_COLUMNS.map((c) => c.example[0]), TEMPLATE_COLUMNS.map((c) => c.example[1])];
+  let blob: Blob;
+  if (kind === "csv") {
+    const esc = (v: string) => (/[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    blob = new Blob(["\ufeff" + rows.map((r) => r.map(esc).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  } else {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = TEMPLATE_COLUMNS.map((c) => ({ wch: Math.max(14, c.example[0].length + 2) }));
+    XLSX.utils.book_append_sheet(wb, ws, "Contatos");
+    const help = XLSX.utils.aoa_to_sheet([["Como preencher"], [],
+      ["• A primeira linha (cabeçalho) deve ser mantida como está. Cada linha abaixo é um contato."],
+      ["• Preencha pelo menos um destes: Nome, Telefone, E-mail ou Empresa. Para receber campanhas de WhatsApp, informe Telefone ou WhatsApp com DDD."],
+      ["• Apague as 2 linhas de exemplo antes de importar."],
+      [`• Até ${MAX_IMPORT_ROWS.toLocaleString("pt-BR")} linhas por arquivo. Contatos que já estão na base são atualizados, sem duplicar.`],
+      [], ["Coluna", "O que preencher"], ...TEMPLATE_COLUMNS.map((c) => [c.header, c.hint])]);
+    help["!cols"] = [{ wch: 16 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, help, "Instruções");
+    blob = new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `modelo-importacao-contatos.${kind}`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 const STATUS: Record<AnalyzedRow["status"], { label: string; tone: "green" | "gray" | "amber" | "red" }> = {
@@ -110,6 +138,27 @@ export function SpreadsheetImporter({ lists, team, canLists, canAssign, onDone }
           <p className="mt-1 text-[15px] text-muted">XLS, XLSX ou CSV · até {fmtInt(MAX_IMPORT_ROWS)} linhas · a primeira linha deve ser o cabeçalho</p>
           <input type="file" data-testid="file-input" accept=".xls,.xlsx,.csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
+      )}
+      {step === 1 && (
+        <section className="mt-5 rounded-2xl border border-line bg-white p-5" aria-labelledby="modelo-titulo">
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="min-w-[240px] flex-1">
+              <h2 id="modelo-titulo" className="text-[17px] font-bold">Não sabe como montar a planilha? Baixe o modelo</h2>
+              <p className="text-[14.5px] text-muted">O modelo já vem com as colunas que o sistema reconhece automaticamente. Preencha um contato por linha, apague as linhas de exemplo e envie aqui.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-primary" onClick={() => downloadTemplate("xlsx")}><Download className="h-4 w-4" />Baixar modelo (Excel)</button>
+              <button type="button" className="btn btn-secondary" onClick={() => downloadTemplate("csv")}><Download className="h-4 w-4" />Baixar modelo (CSV)</button>
+            </div>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="table min-w-[560px]">
+              <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
+              <tbody>{TEMPLATE_COLUMNS.map((c) => <tr key={c.header}><td className="font-semibold">{c.header}</td><td className="text-[14px]">{c.hint}</td><td className="text-[14px] text-muted">{c.example[0] || "—"}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[13.5px] text-muted">Obrigatório: pelo menos Nome, Telefone, E-mail ou Empresa em cada linha. Para campanhas de WhatsApp, informe o telefone com DDD. Planilhas com outros nomes de coluna também funcionam: na próxima etapa você associa cada coluna.</p>
+        </section>
       )}
 
       {step === 2 && parsed && (
