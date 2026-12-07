@@ -118,8 +118,8 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
-## Número real do cliente (código @lid) — Integração (3) ✅ (total 197/197) · E2E ✅ (69/69)
-Histórico com só o código não usa o código como nome · mensagem ao vivo do mesmo cliente pelo telefone cria outro cadastro; quando a sessão do WhatsApp conhece a correspondência (arquivos `lid-mapping`), a rotina completa o telefone e junta os dois cadastros numa só conversa com as duas mensagens e o nome real · mensagem nova só com o código já chega com o telefone · sem correspondência o contato continua com o código (resposta continua indo para ele).
+## Número real do cliente (código @lid) — Integração (4) ✅ (total 198/198) · E2E ✅ (69/69)
+Histórico com só o código não usa o código como nome · mensagem ao vivo do mesmo cliente pelo telefone cria outro cadastro; quando a sessão do WhatsApp conhece a correspondência (arquivos `lid-mapping`), a rotina completa o telefone e junta os dois cadastros numa só conversa com as duas mensagens e o nome real · mensagem nova só com o código já chega com o telefone · sem correspondência o contato continua com o código (resposta continua indo para ele) · cliente que começou pelo telefone e responde pelo código (com eco do vendedor pelo código) fica numa só conversa, e aviso repetido do WhatsApp não duplica.
 
 ## Envio de áudio gravado — Integração (1) ✅ (total 194/194) · E2E ✅ (69/69)
 Áudio gravado vai pela Evolution em `/message/sendWhatsAppAudio` (mensagem de voz, `encoding: true`) para o telefone do contato · mensagem fica "🎤 Áudio (1:15)", enviada e com o arquivo guardado (toca na conversa) · áudio vazio e formato que não é áudio recusados · outra empresa não envia na conversa.

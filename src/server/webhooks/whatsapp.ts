@@ -113,9 +113,13 @@ async function insertMessage(db: Db, a: { companyId: string; conversationId: str
 
 const RANK: Record<string, number> = { queued: 0, sent: 1, delivered: 2, read: 3 };
 
+const known = async (db: Db, companyId: string, providerMessageId: string | undefined) => !!providerMessageId &&
+  !!(await db.maybeOne(`select 1 from messages where company_id = $1 and provider_message_id = $2`, [companyId, providerMessageId]));
+
 export async function handleMessages(db: Db, conn: Conn, value: Record<string, unknown>) {
   const contacts = (value.contacts ?? []) as { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
   for (const m of (value.messages ?? []) as WaMessage[]) {
+    if (await known(db, conn.company_id, m.id)) continue; // aviso repetido do WhatsApp
     const prof = contacts.find((c) => (m.from_user_id && c.user_id === m.from_user_id) || (m.from && c.wa_id === m.from));
     const contact = await resolveContact(db, conn.company_id, { phone: m.from ?? prof?.wa_id, userId: m.from_user_id ?? prof?.user_id, name: prof?.profile?.name ?? prof?.profile?.username });
     const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id, null, true); // lead que chega: sempre ganha vendedor
@@ -177,6 +181,8 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
 /** Mensagens enviadas pelo app WhatsApp Business no celular (coexistência). */
 export async function handleEchoes(db: Db, conn: Conn, value: Record<string, unknown>) {
   for (const m of (value.message_echoes ?? []) as WaMessage[]) {
+    // eco de mensagem enviada pela própria plataforma: já está na conversa certa — não cria contato/conversa de novo
+    if (await known(db, conn.company_id, m.id)) continue;
     const contact = await resolveContact(db, conn.company_id, { phone: m.to, userId: m.to_user_id });
     const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id);
     const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: "outbound", senderType: "user", m, channel: "business_app", status: "sent" });

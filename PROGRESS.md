@@ -268,6 +268,7 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - O WhatsApp identifica parte dos clientes por um código interno (ex.: 111338940547244). O sistema agora busca o telefone real na sessão do servidor de conexão (somente leitura) e mostra o número.
 - Cadastros duplicados do mesmo cliente (um pelo código, outro pelo telefone) são juntados automaticamente, com as conversas unidas.
 - O código não é mais usado como nome do contato (migração 0017). Enquanto o número não é conhecido, aparece "Número oculto pelo WhatsApp".
+- Conversa duplicada quando o cliente respondia: avisos repetidos e ecos de mensagens já registradas não criam mais contato/conversa; resposta pelo código entra na conversa do telefone.
 - Correção: o rodízio de campanhas voltou a respeitar a ordem escolhida dos números.
 - `./servidor.sh diagnostico` mostra quantos clientes ainda estão com número oculto.
 

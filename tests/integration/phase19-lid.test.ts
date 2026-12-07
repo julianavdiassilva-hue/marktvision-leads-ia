@@ -76,4 +76,25 @@ describe("Cliente identificado pelo código do WhatsApp (@lid)", () => {
       pushName: "Ana", message: { conversation: "Olá" }, messageTimestamp: now() } });
     expect((await contacts()).find((x) => x.wa_user_id === "333555777999111@lid")).toMatchObject({ name: "Ana", phone_e164: null });
   });
+
+  it("cliente responde pelo código depois de receber pelo telefone: a resposta entra na MESMA conversa", async () => {
+    // conversa começou pelo telefone (mensagem do cliente com o número)
+    await processEvolutionWebhook({ event: "messages.upsert", instance, data: { key: { remoteJid: "5591955554444@s.whatsapp.net", fromMe: false, id: "R1" },
+      pushName: "Rodriguez", message: { conversation: "Quando começa a turma?" }, messageTimestamp: now() } });
+    // eco da resposta do vendedor chega pelo código (sem o número)
+    writeFileSync(path.join(sessionDir, "lid-mapping-200781902905420_reverse.json"), JSON.stringify("5591955554444"));
+    writeFileSync(path.join(sessionDir, "lid-mapping-5591955554444.json"), JSON.stringify("200781902905420"));
+    await processEvolutionWebhook({ event: "messages.upsert", instance, data: { key: { remoteJid: "200781902905420@lid", fromMe: true, id: "R2" },
+      message: { conversation: "Por meio de dezembro" }, messageTimestamp: now() } });
+    // cliente responde pelo código
+    await processEvolutionWebhook({ event: "messages.upsert", instance, data: { key: { remoteJid: "200781902905420@lid", fromMe: false, id: "R3" },
+      pushName: "Rodriguez", message: { conversation: "Certo, obrigado" }, messageTimestamp: now() } });
+    // aviso repetido não duplica
+    await processEvolutionWebhook({ event: "messages.upsert", instance, data: { key: { remoteJid: "200781902905420@lid", fromMe: false, id: "R3" },
+      pushName: "Rodriguez", message: { conversation: "Certo, obrigado" }, messageTimestamp: now() } });
+    const convs = (await listConversations(gestor, { filter: "all" })).filter((c) => c.contact_name === "Rodriguez");
+    expect(convs).toHaveLength(1);
+    const d = await getConversation(gestor, convs[0].id);
+    expect(d.messages.map((m) => m.body)).toEqual(["Quando começa a turma?", "Por meio de dezembro", "Certo, obrigado"]);
+  });
 });
