@@ -7,6 +7,7 @@ import { timingSafeEqual } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { hashSecret } from "../services/whatsapp";
 import { archiveConnectionConversations } from "../messaging";
+import { enrichPeer } from "../integrations/whatsapp/lid";
 import { distributePending, handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
 
 type EvoKey = { remoteJid?: string; remoteJidAlt?: string; fromMe?: boolean; id?: string; participant?: string };
@@ -96,7 +97,8 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       let n = 0;
       for (const m of list) {
         if (!m?.key?.id) continue;
-        const peer = peerOf(m.key); if (!peer) continue;
+        const p0 = peerOf(m.key); if (!p0) continue;
+        const peer = await enrichPeer(p0); // código @lid → telefone real (quando o WhatsApp informou à sessão)
         const common = { ...toCommon(m), id: m.key.id, timestamp: m.messageTimestamp ? String(m.messageTimestamp) : undefined };
         if (m.key.fromMe) {
           // enviada pelo próprio celular (ou eco do envio da plataforma — ignorado pelo id repetido)
@@ -120,7 +122,8 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       const threads = new Map<string, { context: { wa_id?: string; user_id?: string; username?: string }; messages: Record<string, unknown>[] }>();
       for (const m of list) {
         if (!m?.key?.id || !m.messageTimestamp) continue;
-        const peer = peerOf(m.key); if (!peer) continue;
+        const p0 = peerOf(m.key); if (!p0) continue;
+        const peer = await enrichPeer(p0);
         const k = peer.phone ?? peer.userId!;
         const t = threads.get(k) ?? { context: { wa_id: peer.phone ?? undefined, user_id: peer.userId ?? undefined }, messages: [] };
         if (!m.key.fromMe && m.pushName && !t.context.username) t.context.username = m.pushName;

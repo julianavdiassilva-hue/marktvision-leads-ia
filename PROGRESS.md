@@ -264,6 +264,13 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Número real do WhatsApp no lugar do código (@lid) — ✅ (07/12/2026, aguardando atualização do servidor)
+- O WhatsApp identifica parte dos clientes por um código interno (ex.: 111338940547244). O sistema agora busca o telefone real na sessão do servidor de conexão (somente leitura) e mostra o número.
+- Cadastros duplicados do mesmo cliente (um pelo código, outro pelo telefone) são juntados automaticamente, com as conversas unidas.
+- O código não é mais usado como nome do contato (migração 0017). Enquanto o número não é conhecido, aparece "Número oculto pelo WhatsApp".
+- Correção: o rodízio de campanhas voltou a respeitar a ordem escolhida dos números.
+- `./servidor.sh diagnostico` mostra quantos clientes ainda estão com número oculto.
+
 ## Gravar e enviar áudio nas conversas — ✅ (07/12/2026, aguardando atualização do servidor)
 - Botão de microfone ao lado do clipe (conexões por QR Code): grava pelo navegador (até 5 min), mostra o tempo, permite cancelar (X) ou enviar (✓).
 - O áudio chega ao cliente como mensagem de voz do WhatsApp (Evolution converte para ogg/opus) e a cópia fica guardada na conversa para ouvir depois.

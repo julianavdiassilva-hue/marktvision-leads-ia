@@ -267,6 +267,11 @@ diagnostico() {
   $q "select co.name as empresa, count(*) filter (where cm.role='seller' and cm.is_active and u.is_active) as vendedores_ativos,
              (select count(*) from conversations c where c.company_id = co.id and c.archived_at is null and c.assigned_user_id is null and c.status <> 'closed') as sem_responsavel
         from companies co left join company_memberships cm on cm.company_id = co.id left join users u on u.id = cm.user_id group by co.id order by co.name"
+  titulo "Clientes com número oculto pelo WhatsApp (código @lid)"
+  $q "select co.name as empresa, count(*) filter (where c.phone_e164 is null and c.whatsapp_e164 is null) as sem_telefone,
+             count(*) filter (where c.phone_e164 is not null) as com_telefone_encontrado
+        from contacts c join companies co on co.id = c.company_id where c.wa_user_id like '%@lid' group by co.name order by co.name"
+  compose exec -T app sh -c 'ls /evolution-sessions/*/lid-mapping-*_reverse.json 2>/dev/null | wc -l' 2>/dev/null | sed 's/^/  correspondências código→telefone conhecidas pelo WhatsApp: /' || true
   titulo "Últimos avisos do WhatsApp recebidos"
   $q "select to_char(received_at at time zone 'America/Belem','DD/MM HH24:MI:SS') as quando, payload->>'event' as evento, payload->>'instance' as sessao,
              case when processed_at is not null then 'ok' else left(coalesce(error,'pendente'),60) end as resultado

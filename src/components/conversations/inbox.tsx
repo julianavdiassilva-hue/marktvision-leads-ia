@@ -117,7 +117,7 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-light text-[14px] font-bold text-brand-dark">{initials(c.contact_name ?? c.organization)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[15.5px] font-semibold">{c.contact_name || c.organization || formatPhone(c.phone_e164)}</span>
+                    <span className="truncate text-[15.5px] font-semibold">{c.contact_name || c.organization || formatPhone(c.phone_e164) || HIDDEN_NUMBER}</span>
                     <span className={clsx("shrink-0 text-[12px]", c.unread_count ? "font-bold text-brand" : "text-muted")}>{timeShort(c.last_message_at)}</span>
                   </span>
                   <span className="mt-0.5 flex items-center justify-between gap-2">
@@ -150,6 +150,8 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
   );
 }
 
+/** Cliente identificado pelo WhatsApp só por um código interno: o telefone aparece assim que o WhatsApp informar. */
+const HIDDEN_NUMBER = "Número oculto pelo WhatsApp";
 const MAX_REC_SECONDS = 300;
 const fmtSecs = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -263,8 +265,8 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
         <button className="md:hidden" onClick={onBack} aria-label="Voltar"><ArrowLeft className="h-5 w-5" /></button>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-light text-[14px] font-bold text-brand-dark">{initials(c.contact_name ?? c.organization)}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-bold">{c.contact_name || c.organization || formatPhone(c.phone_e164)}</p>
-          <p className="truncate text-[13px] text-muted">{formatPhone(c.phone_e164)} · {c.connection_name ?? "sem número"}{c.ai_enabled ? " · IA atendendo" : c.assigned_name ? ` · ${c.assigned_name}` : ""}</p>
+          <p className="truncate text-[16px] font-bold">{c.contact_name || c.organization || formatPhone(c.phone_e164) || HIDDEN_NUMBER}</p>
+          <p className="truncate text-[13px] text-muted">{formatPhone(c.phone_e164) || HIDDEN_NUMBER} · {c.connection_name ?? "sem número"}{c.ai_enabled ? " · IA atendendo" : c.assigned_name ? ` · ${c.assigned_name}` : ""}</p>
         </div>
         {c.ai_enabled && <button className="btn btn-primary btn-sm" disabled={pending} onClick={() => start(async () => { const r = await assumeAction(c.id); if (!r.ok) setErr(r.error); router.refresh(); })}><UserCheck className="h-4 w-4" />Assumir atendimento</button>}
       </header>
@@ -327,8 +329,8 @@ function SidePanel({ d, team, tags, perms }: { d: Detail; team: Opt[]; tags: (Op
     <aside className="hidden w-[320px] shrink-0 overflow-y-auto border-l border-line bg-surface/60 xl:block">
       <div className="space-y-4 p-4 text-[14.5px]">
         <div>
-          <p className="text-[17px] font-bold">{c.contact_name || c.organization || formatPhone(c.phone_e164)}</p>
-          <p className="text-muted">{formatPhone(c.phone_e164)}{c.email ? ` · ${c.email}` : ""}{c.city ? ` · ${c.city}` : ""}</p>
+          <p className="text-[17px] font-bold">{c.contact_name || c.organization || formatPhone(c.phone_e164) || HIDDEN_NUMBER}</p>
+          <p className="text-muted">{formatPhone(c.phone_e164) || HIDDEN_NUMBER}{c.email ? ` · ${c.email}` : ""}{c.city ? ` · ${c.city}` : ""}</p>
           <div className="mt-2 flex flex-wrap gap-1.5"><Badge tone="green">{STATUS_LABEL[c.commercial_status]}</Badge>{c.consent_status === "opted_out" && <Badge tone="red">Descadastrado</Badge>}</div>
           <Link href={`/contatos/${c.contact_id}`} className="mt-2 inline-block font-semibold text-brand-dark hover:underline">Abrir ficha do contato</Link>
         </div>

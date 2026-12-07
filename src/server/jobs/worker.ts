@@ -10,7 +10,7 @@ import { companyLimits } from "../permissions";
 import { ensureConversation, sendAndRecord, windowOpen } from "../messaging";
 import { cleanupAbandonedQr, credentialsOf } from "../services/whatsapp";
 import { metaOnboarding } from "../integrations/whatsapp/meta";
-import { distributePending, processWhatsAppWebhook } from "../webhooks/whatsapp";
+import { distributePending, processWhatsAppWebhook, resolveLidContacts } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
 import { dispatchSettings } from "@/lib/dispatch";
@@ -38,7 +38,8 @@ async function dispatchCampaign(job: Job): Promise<Result> {
     const ids = [c.whatsapp_connection_id, ...ds.extraConnectionIds];
     const conns = (await db.query<{ id: string; status: string; settings: { per_minute?: number; campaigns?: boolean }; provider: string }>(
       `select id, status, settings, provider from whatsapp_connections where company_id = $1 and id = any($2::uuid[])`, [c.company_id, ids]))
-      .filter((w) => w.status === "connected" && w.settings?.campaigns !== false) // reservado só para atendimento: não dispara.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      .filter((w) => w.status === "connected" && w.settings?.campaigns !== false) // reservado só para atendimento: não dispara
+      .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     const conn = conns[0];
     if (!conn) {
       await db.exec(`update campaigns set status = 'paused', paused_at = now() where id = $1`, [campaignId]);
@@ -206,6 +207,8 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
       const cs = await db.query<{ company_id: string }>(`select distinct company_id from conversations where assigned_user_id is null and status <> 'closed'`);
       for (const c of cs) await distributePending(db, c.company_id);
     });
+    // clientes identificados só pelo código do WhatsApp (@lid): completa o telefone real quando a sessão já sabe
+    await withScope(SYSTEM, (db) => resolveLidContacts(db)).catch((e) => console.error("[worker] telefones @lid", e));
     return { rescheduleSeconds: 300 };
   },
 };

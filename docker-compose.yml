@@ -79,8 +79,10 @@ services:
       META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
       META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-v27.0}
+      EVOLUTION_SESSIONS_DIR: /evolution-sessions   # só leitura: correspondência código do WhatsApp (@lid) → telefone
     volumes:
       - ./backups:/backups:ro
+      - evolution_sessions:/evolution-sessions:ro
     depends_on:
       postgres: { condition: service_healthy }
       evolution: { condition: service_started }

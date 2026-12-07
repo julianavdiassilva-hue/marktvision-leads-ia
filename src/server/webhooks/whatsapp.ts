@@ -11,6 +11,8 @@ import { ensureConversation, recordAssignment, resolveAssignee } from "../messag
 import { normalizePhone } from "@/lib/phone";
 import { enqueueMediaDownload, MEDIA_TYPES } from "../services/media";
 import type { MediaRef } from "../integrations/whatsapp/provider";
+import { phoneForLid, realName } from "../integrations/whatsapp/lid";
+import { mergeContacts } from "../contacts-merge";
 
 export const OPT_OUT_WORDS = ["SAIR", "PARAR", "STOP", "CANCELAR", "DESCADASTRAR", "NAO QUERO", "NÃO QUERO"];
 
@@ -44,24 +46,50 @@ export function messageText(m: WaMessage): { body: string | null; mediaType: str
   return { body: `[${t}]`, mediaType: t };
 }
 
-/** Localiza ou cria o contato pelo telefone e/ou identificador do WhatsApp (BSUID). */
+/**
+ * Localiza ou cria o contato pelo telefone e/ou identificador do WhatsApp (BSUID / código @lid).
+ * Se o mesmo cliente já tinha dois cadastros (um só com o código, outro com o telefone), eles são juntados.
+ */
 async function resolveContact(db: Db, companyId: string, p: { phone?: string | null; userId?: string | null; name?: string | null }) {
   const phone = p.phone ? normalizePhone("+" + p.phone.replace(/\D/g, "")) : null;
-  const found = await db.maybeOne<{ id: string; wa_user_id: string | null; name: string | null }>(
-    `select id, wa_user_id, name from contacts where company_id = $1 and (
-        ($2::text is not null and wa_user_id = $2) or ($3::text is not null and (phone_e164 = $3 or whatsapp_e164 = $3)))
-      order by (wa_user_id = $2) desc nulls last limit 1`, [companyId, p.userId ?? null, phone]);
+  const name = realName(p.name);
+  type Row = { id: string; wa_user_id: string | null; name: string | null; phone_e164: string | null; whatsapp_e164: string | null };
+  const byUser = p.userId ? await db.maybeOne<Row>(`select id, wa_user_id, name, phone_e164, whatsapp_e164 from contacts where company_id = $1 and wa_user_id = $2`, [companyId, p.userId]) : null;
+  const byPhone = phone ? await db.maybeOne<Row>(
+    `select id, wa_user_id, name, phone_e164, whatsapp_e164 from contacts where company_id = $1 and (phone_e164 = $2 or whatsapp_e164 = $2)
+      order by (phone_e164 = $2) desc limit 1`, [companyId, phone]) : null;
+  let found = byUser ?? byPhone;
+  if (byUser && byPhone && byUser.id !== byPhone.id && !byPhone.wa_user_id) {
+    // mesmo cliente com dois cadastros: o do código vai para o do telefone
+    await mergeContacts(db, companyId, byUser.id, byPhone.id);
+    found = { ...byPhone, wa_user_id: p.userId ?? null };
+  }
   if (found) {
-    if (p.userId && !found.wa_user_id) await db.exec(`update contacts set wa_user_id = $2 where id = $1`, [found.id, p.userId]);
-    if (!found.name && p.name) await db.exec(`update contacts set name = $2 where id = $1`, [found.id, p.name]);
+    if (p.userId && !found.wa_user_id) await db.exec(`update contacts set wa_user_id = $2 where id = $1 and not exists (select 1 from contacts where company_id = $3 and wa_user_id = $2)`, [found.id, p.userId, companyId]);
+    if (phone && !found.phone_e164 && !found.whatsapp_e164 && !byPhone) await db.exec(`update contacts set phone_e164 = $2 where id = $1`, [found.id, phone]);
+    if (name && (!realName(found.name) || found.name === "Contato WhatsApp")) await db.exec(`update contacts set name = $2 where id = $1`, [found.id, name]);
     return { id: found.id, created: false };
   }
   const id = randomUUID();
   await db.exec(
     `insert into contacts (id, company_id, name, phone_e164, wa_user_id, source, source_detail) values ($1,$2,$3,$4,$5,'whatsapp',$6)`,
-    [id, companyId, p.name || (phone ? null : "Contato WhatsApp"), phone, p.userId ?? null, { first_contact: "whatsapp" }]);
+    [id, companyId, name || (phone ? null : "Contato WhatsApp"), phone, p.userId ?? null, { first_contact: "whatsapp" }]);
   await recordEvent(db, null, companyId, "contact.created", { contactId: id }, { source: "whatsapp" });
   return { id, created: true };
+}
+
+/** Contatos que só têm o código @lid: busca o telefone na sessão do WhatsApp e completa (ou junta com o cadastro do telefone). */
+export async function resolveLidContacts(db: Db, limit = 500) {
+  const rows = await db.query<{ id: string; company_id: string; wa_user_id: string }>(
+    `select id, company_id, wa_user_id from contacts where wa_user_id like '%@lid' and phone_e164 is null and whatsapp_e164 is null order by updated_at desc limit $1`, [limit]);
+  let fixed = 0;
+  for (const r of rows) {
+    const phone = await phoneForLid(r.wa_user_id);
+    if (!phone) continue;
+    await resolveContact(db, r.company_id, { phone, userId: r.wa_user_id });
+    fixed++;
+  }
+  return fixed;
 }
 
 async function insertMessage(db: Db, a: { companyId: string; conversationId: string; contactId: string; direction: "inbound" | "outbound";

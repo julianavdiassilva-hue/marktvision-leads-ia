@@ -87,6 +87,11 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 ## 0014 — Índices dos relatórios
 Índices em `campaign_contacts (company_id, sent_at)` e `(company_id, replied_at)`, `lead_assignments (company_id, created_at)` e `messages (company_id, direction, created_at)`. Sem tabelas novas. A conexão da aplicação passa a usar o fuso `APP_TIMEZONE` (padrão America/Belem) para que "dia" seja o dia local.
 
+## 0015–0017 — Arquivo de conversas e contatos do WhatsApp
+- 0015: `conversations.archived_at` (ver abaixo). 0016: arquiva conversas de números desconectados/excluídos.
+- 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
+- `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
+
 ## Triggers
 - `set_updated_at` em tabelas editáveis.
 - `create_default_pipeline` (após inserir empresa): funil com 8 etapas (Novo lead … Venda realizada, Venda perdida — desde a 0013) + `ai_settings`.
