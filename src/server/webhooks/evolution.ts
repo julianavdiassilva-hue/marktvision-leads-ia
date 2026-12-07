@@ -21,7 +21,12 @@ export function toCommon(m: EvoMessage): { type: string; [k: string]: unknown } 
   const ext = msg.extendedTextMessage as { text?: string } | undefined;
   if (ext?.text) return { type: "text", text: { body: ext.text } };
   const media: [string, string][] = [["imageMessage", "image"], ["videoMessage", "video"], ["documentMessage", "document"], ["audioMessage", "audio"], ["stickerMessage", "sticker"]];
-  for (const [k, t] of media) if (msg[k]) { const v = msg[k] as { caption?: string; fileName?: string }; return { type: t, [t]: { caption: v.caption, filename: v.fileName } }; }
+  for (const [k, t] of media) if (msg[k]) {
+    const v = msg[k] as { caption?: string; fileName?: string; mimetype?: string; jpegThumbnail?: unknown; contextInfo?: unknown };
+    // guarda só o necessário para baixar o arquivo depois (chave da mídia, endereço, tipo) — sem miniatura nem contexto
+    const { jpegThumbnail: _t, contextInfo: _c, ...part } = v; void _t; void _c;
+    return { type: t, [t]: { caption: v.caption, filename: v.fileName, mime_type: v.mimetype }, media_ref: { raw: { key: m.key, message: { [k]: part } } } };
+  }
   const btn = (msg.buttonsResponseMessage as { selectedDisplayText?: string } | undefined) ?? (msg.templateButtonReplyMessage as { selectedDisplayText?: string } | undefined);
   if (btn?.selectedDisplayText) return { type: "button", button: { text: btn.selectedDisplayText } };
   const list = msg.listResponseMessage as { title?: string } | undefined;

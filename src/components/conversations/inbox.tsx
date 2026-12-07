@@ -3,7 +3,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Bot, Check, CheckCheck, Clock, Loader2, MessageSquareText, Paperclip, Search, Send, Smartphone, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
+import { ArrowLeft, Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, RefreshCw, MessageSquareText, Paperclip, Search, Send, Smartphone, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { TagChip } from "@/components/contacts/contacts-manager";
 import {
@@ -25,6 +25,44 @@ type Detail = {
 export type InboxPerms = { isAdmin: boolean; isSeller: boolean; canAi: boolean; canAiMessages: boolean; canCrm: boolean; canTags: boolean };
 
 const FILTERS: [string, string][] = [["mine", "Minhas"], ["all", "Todas"], ["unassigned", "Sem responsável"], ["unread", "Não lidas"], ["closed", "Encerradas"]];
+
+const MEDIA_LABEL: Record<string, string> = { image: "Imagem", video: "Vídeo", audio: "Áudio", document: "Documento", sticker: "Figurinha", location: "Localização" };
+
+/** Imagem, áudio, vídeo ou documento da mensagem (arquivo servido só para quem vê a conversa). */
+function MediaView({ m }: { m: MessageRow }) {
+  const [failed, setFailed] = useState(false);
+  const [n, setN] = useState(0);
+  const label = MEDIA_LABEL[m.media_type ?? ""] ?? "Mídia";
+  if (m.media_state === "unavailable") {
+    return <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] text-muted"><Paperclip className="h-3.5 w-3.5" />{label} não disponível — veja no WhatsApp do celular</p>;
+  }
+  const src = `/api/midia/${m.id}${n ? `?t=${n}` : ""}`;
+  if (failed) {
+    return (
+      <p className="mb-1 flex flex-wrap items-center gap-2 rounded bg-black/5 px-2 py-1 text-[13px]">
+        <Paperclip className="h-3.5 w-3.5" />Não foi possível carregar {label.toLowerCase()}.
+        <button className="inline-flex items-center gap-1 font-semibold text-brand-dark underline" onClick={() => { setFailed(false); setN((x) => x + 1); }}><RefreshCw className="h-3.5 w-3.5" />Tentar de novo</button>
+      </p>
+    );
+  }
+  const onError = () => setFailed(true);
+  switch (m.media_type) {
+    case "image":
+      return <a href={src} target="_blank" rel="noopener" className="mb-1 block"><img src={src} alt={m.body || "Imagem recebida"} loading="lazy" onError={onError} className="max-h-80 w-auto max-w-full rounded-lg bg-black/5" /></a>;
+    case "sticker":
+      return <img src={src} alt="Figurinha" loading="lazy" onError={onError} className="mb-1 h-32 w-32 object-contain" />;
+    case "audio":
+      return <audio controls preload="metadata" src={src} onError={onError} className="mb-1 h-10 w-72 max-w-full" aria-label="Áudio" />;
+    case "video":
+      return <video controls preload="metadata" src={src} onError={onError} className="mb-1 max-h-80 w-auto max-w-full rounded-lg bg-black" aria-label="Vídeo" />;
+    default:
+      return (
+        <a href={`${src}${n ? "&" : "?"}baixar=1`} className="mb-1 flex items-center gap-2 rounded-lg bg-black/5 px-3 py-2 text-[14px] font-semibold text-ink hover:bg-black/10">
+          <FileText className="h-5 w-5 shrink-0 text-brand-dark" /><span className="min-w-0 flex-1 truncate">{m.body || "Documento"}</span><Download className="h-4 w-4 shrink-0" />
+        </a>
+      );
+  }
+}
 
 const initials = (n: string | null) => (n ?? "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 const timeShort = (d: string | null) => {
@@ -166,8 +204,8 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
           <div key={m.id} className={clsx("flex", m.direction === "outbound" ? "justify-end" : "justify-start")}>
             <div className={clsx("max-w-[78%] rounded-xl px-3.5 py-2 text-[15px] leading-relaxed shadow-sm", m.direction === "outbound" ? "rounded-tr-sm bg-[#D9FDD3]" : "rounded-tl-sm bg-white")}>
               {m.direction === "outbound" && <p className="mb-0.5 flex items-center gap-1 text-[12px] font-semibold text-brand-dark">{m.channel === "business_app" && <Smartphone className="h-3 w-3" />}{m.sender_type === "ai" && <Bot className="h-3 w-3" />}{senderLabel(m)}{m.template_name && ` · modelo ${m.template_name}`}</p>}
-              {m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{({ image: "Imagem", video: "Vídeo", audio: "Áudio", document: "Documento", sticker: "Figurinha", location: "Localização" } as Record<string, string>)[m.media_type] ?? m.media_type}</p>}
-              {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+              {m.media_state ? <MediaView m={m} /> : m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type] ?? m.media_type}</p>}
+              {m.body && !(m.media_type === "document" && m.media_state) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
               <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">{fmtDateTime(m.created_at)}<StatusIcon m={m} /></p>
               {m.status === "failed" && m.error && <p className="mt-1 text-[12.5px] font-medium text-danger">{m.error}</p>}
             </div>

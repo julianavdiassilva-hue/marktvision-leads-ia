@@ -16,6 +16,7 @@ import { renderTemplate } from "@/lib/template";
 import { dispatchSettings } from "@/lib/dispatch";
 import { runCrmAutomations } from "../services/crm-automations";
 import { aiReplyJob } from "../services/ai-agent";
+import { mediaJob } from "../services/media";
 
 type Job = { id: number; company_id: string | null; type: string; payload: Record<string, unknown>; attempts: number; max_attempts: number };
 type Result = { rescheduleSeconds?: number } | void;
@@ -194,6 +195,8 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   "whatsapp.send_text": sendText,
   "whatsapp.coexistence_sync": coexistenceSync,
   "ai.reply": async (job) => { await aiReplyJob(String(job.payload.conversationId)); },
+  // mídias recebidas (imagem, áudio, vídeo, documento): download e armazenamento por empresa
+  "whatsapp.media": async (job) => { await mediaJob(job.payload as never, job.attempts >= job.max_attempts); },
   // automações comerciais do CRM: alertas a cada 5 minutos (o próprio trabalho se reagenda)
   "crm.automations": async () => { await runCrmAutomations(); return { rescheduleSeconds: 300 }; },
 };

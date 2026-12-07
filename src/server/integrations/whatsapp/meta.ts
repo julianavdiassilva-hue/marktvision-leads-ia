@@ -2,7 +2,7 @@
  * Meta WhatsApp Business Platform — Cloud API (Graph API).
  * Documentação: https://developers.facebook.com/docs/whatsapp/cloud-api
  */
-import { ProviderError, type OnboardingCapable, type ProviderCredentials, type TemplateInfo, type WhatsAppProvider } from "./provider";
+import { MAX_MEDIA_BYTES, ProviderError, type OnboardingCapable, type ProviderCredentials, type TemplateInfo, type WhatsAppProvider } from "./provider";
 
 const base = () => `https://graph.facebook.com/${process.env.META_GRAPH_API_VERSION || "v27.0"}`;
 
@@ -69,6 +69,19 @@ export const metaProvider: WhatsAppProvider = {
       method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: "text", text: { preview_url: false, body } },
     });
     return { providerMessageId: r.messages[0].id };
+  },
+  async downloadMedia(c, ref) {
+    if (!ref.id) throw new ProviderError("Mídia sem identificador da Meta.", false);
+    const info = await call<{ url?: string; mime_type?: string; file_size?: number }>(c, encodeURIComponent(ref.id));
+    if (!info.url) throw new ProviderError("A Meta não devolveu o endereço desta mídia (pode ter expirado).", false);
+    if (info.file_size && info.file_size > MAX_MEDIA_BYTES) throw new ProviderError("Arquivo de mídia grande demais para guardar.", false);
+    let res: Response;
+    try { res = await fetch(info.url, { headers: { Authorization: `Bearer ${c.accessToken}` }, signal: AbortSignal.timeout(120_000) }); }
+    catch { throw new ProviderError("Não foi possível baixar a mídia da Meta agora. Nova tentativa automática.", true); }
+    if (!res.ok) throw new ProviderError(`A Meta recusou o download da mídia (${res.status}).`, res.status >= 500 || res.status === 429);
+    const data = Buffer.from(await res.arrayBuffer());
+    if (!data.length || data.length > MAX_MEDIA_BYTES) throw new ProviderError("Arquivo de mídia vazio ou grande demais para guardar.", false);
+    return { data, mimetype: (info.mime_type || res.headers.get("content-type") || "application/octet-stream").split(";")[0].trim() };
   },
   async sendTemplate(c, to, name, language, params) {
     const r = await call<{ messages: { id: string }[] }>(c, `${encodeURIComponent(c.phoneNumberId)}/messages`, {

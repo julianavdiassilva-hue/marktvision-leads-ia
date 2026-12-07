@@ -239,6 +239,14 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Mídias nas conversas (imagem, áudio, vídeo, documento) — ✅ (07/12/2026, aguardando atualização do servidor)
+- Antes só o tipo ("Imagem", "Áudio") era registrado; o arquivo nunca era baixado.
+- Agora cada mídia recebida (ou enviada pelo celular) entra na fila `whatsapp.media`: baixada do servidor Evolution (`/chat/getBase64FromMediaMessage`) ou da Meta (id da mídia) e guardada em `company_files` (`media/<id da mensagem>`, RLS por empresa, entra no backup). Limite 32 MB por arquivo.
+- Arquivos enviados pela plataforma também ficam guardados.
+- Conversa mostra a imagem (clique abre em tamanho real), player de áudio e de vídeo, figurinha e documento para baixar. Rota `/api/midia/[id]` com as mesmas regras da conversa (vendedor só as dele) e suporte a Range (áudio/vídeo no iPhone).
+- Mensagens antigas (antes desta versão): baixadas na hora ao abrir a conversa, se o servidor Evolution ainda tiver a mensagem; senão aparece "não disponível — veja no WhatsApp do celular".
+- Usuários: botão "Trocar senha" direto na lista (admin geral e admin da empresa).
+
 ## Modelo de planilha para importação — ✅ (07/12/2026, aguardando atualização do servidor)
 | Item | Status |
 |---|---|

@@ -3,7 +3,7 @@
  * Um único servidor Evolution atende todas as empresas: cada número é uma "instância" independente.
  * Endpoints conferidos no código-fonte da v2.3.8 (instance.router, sendMessage.router, webhook.controller).
  */
-import { ProviderError, type ProviderCredentials, type WhatsAppProvider } from "./provider";
+import { MAX_MEDIA_BYTES, ProviderError, type ProviderCredentials, type WhatsAppProvider } from "./provider";
 
 export function evolutionConfig() {
   const url = process.env.EVOLUTION_API_URL || (process.env.EVOLUTION_API_HOSTPORT ? `http://${process.env.EVOLUTION_API_HOSTPORT}` : "");
@@ -86,6 +86,16 @@ export const evolutionProvider: WhatsAppProvider = {
       body: { number: to.replace(/\D/g, ""), mediatype: m.type, mimetype: m.mimetype, caption: m.caption ?? "", fileName: m.fileName, media: m.base64 } });
     if (!r.key?.id) throw new ProviderError("O servidor do WhatsApp não confirmou o envio do arquivo.", true);
     return { providerMessageId: r.key.id };
+  },
+  async downloadMedia(c, ref) {
+    // mensagem completa (chaves de criptografia da mídia) ou, para mensagens antigas, só o id (o servidor Evolution guarda as mensagens)
+    const message = ref.raw ?? { key: { id: ref.providerMessageId } };
+    const r = await evo<{ base64?: string; mimetype?: string; fileName?: string }>(`/chat/getBase64FromMediaMessage/${encodeURIComponent(c.phoneNumberId)}`, {
+      method: "POST", timeoutMs: 120_000, body: { message, convertToMp4: false } });
+    if (!r.base64) throw new ProviderError("O WhatsApp não devolveu o arquivo desta mídia (pode ter expirado).", false);
+    const data = Buffer.from(r.base64.replace(/^data:[^,]*,/, ""), "base64");
+    if (!data.length || data.length > MAX_MEDIA_BYTES) throw new ProviderError("Arquivo de mídia vazio ou grande demais para guardar.", false);
+    return { data, mimetype: (r.mimetype || "application/octet-stream").split(";")[0].trim(), fileName: r.fileName ?? null };
   },
   async sendTemplate() {
     throw new ProviderError("Modelos da Meta não se aplicam à conexão por QR Code. Use a mensagem do Script.", false);

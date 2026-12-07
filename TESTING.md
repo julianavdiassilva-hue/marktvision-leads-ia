@@ -114,6 +114,9 @@ Períodos rápidos no horário local · leads do disparo x espontâneos, respond
 ## Modelo de planilha — Integração (1) ✅ (total 180/180) · E2E (1) ✅ (total 68/68)
 Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automaticamente. E2E: baixa CSV ("Nome;Telefone") e Excel (abas Contatos e Instruções), envia o próprio modelo e as 2 colunas são associadas sem ajuste; prévia com 2 contatos novos.
 
+## Mídias nas conversas — Integração (3) ✅ (total 183/183) · E2E trocar senha (1) ✅ (total 69/69)
+Imagem e áudio recebidos pela Evolution entram na fila sem miniatura/contexto · download guarda o arquivo e a conversa passa de "pendente" para "pronta" · outra empresa e vendedor sem a conversa não acessam · mídia expirada fica "indisponível" · documento ainda não baixado é baixado ao abrir · arquivo enviado pela plataforma fica guardado. O servidor Evolution é substituído por um servidor de teste (fetch) que devolve o arquivo. E2E: admin troca a senha de uma usuária pela lista (senha curta recusada), senha antiga deixa de valer e a nova entra; admin da empresa vê "Trocar minha senha" na própria linha.
+
 ## Instalação local (Docker) — executada neste ambiente
 Conjunto completo (aplicação + PostgreSQL + Evolution v2.3.8 + backup) com Docker Compose: saúde dos serviços, usuário de banco sem superpoderes, migrações, criação de administrador (senha fraca recusada), backup automático, 3 vendedores simultâneos isolados, sessão do WhatsApp criada automaticamente, persistência após desligar/religar ✅. Não executado aqui: scripts .bat/PowerShell (não há Windows) e leitura real do QR (rede do WhatsApp bloqueada).
 

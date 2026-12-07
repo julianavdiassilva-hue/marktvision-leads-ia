@@ -164,6 +164,26 @@ async function main() {
       await page.getByText("Página ou registro não encontrado").waitFor();
       assert(!(await page.getByText("Paula Gestora").count()), "dados de outra empresa exibidos");
     });
+    await step("trocar senha direto pela lista de usuários (admin geral e admin da empresa)", async () => {
+      await login(page, "admin", "admin-e2e-2026");
+      await page.goto(`${BASE}/admin/usuarios`);
+      await page.getByRole("button", { name: "Trocar senha de Ursula Odonto" }).click();
+      const dlg = page.getByRole("dialog", { name: /Trocar senha — Ursula Odonto/ });
+      await dlg.getByLabel("Nova senha").fill("curta");
+      await dlg.getByRole("button", { name: "Salvar nova senha" }).click();
+      await dlg.getByText(/pelo menos 8 caracteres/).waitFor();
+      await dlg.getByLabel("Nova senha").fill("ursulanova2026");
+      await dlg.getByRole("button", { name: "Salvar nova senha" }).click();
+      await page.getByText("Senha alterada").waitFor();
+      await page.screenshot({ path: `${SHOTS}/06b-trocar-senha.png` });
+      await page.context().clearCookies();
+      await page.goto(`${BASE}/login`);
+      await page.fill("#username", "ursula.odonto"); await page.fill("#password", "ursulasenha"); await page.click("button[type=submit]");
+      await page.getByText("Login ou senha incorretos.").waitFor();
+      await login(page, "ursula.odonto", "ursulanova2026");
+      await page.goto(`${BASE}/equipe`);
+      await page.getByRole("link", { name: "Trocar minha senha" }).waitFor();
+    });
     await step("admin geral entra no ambiente de uma empresa pelo seletor", async () => {
       await login(page, "admin", "admin-e2e-2026");
       await page.selectOption("#company-switch", { label: "Refrigeração Pará" });
@@ -181,7 +201,7 @@ async function main() {
       await page.getByRole("button", { name: "Reativar empresa" }).waitFor();
       await page.context().clearCookies();
       await page.goto(`${BASE}/login`);
-      await page.fill("#username", "ursula.odonto"); await page.fill("#password", "ursulasenha"); await page.click("button[type=submit]");
+      await page.fill("#username", "ursula.odonto"); await page.fill("#password", "ursulanova2026"); await page.click("button[type=submit]");
       await page.getByText(/empresa estão desativados/).waitFor();
     });
     await step("responsividade: celular sem rolagem horizontal", async () => {

@@ -11,6 +11,8 @@ import { PROVIDERS } from "../integrations/whatsapp/meta";
 import { ProviderError } from "../integrations/whatsapp/provider";
 import { generateText } from "../integrations/ai";
 import { parse, requiredText, uuid } from "../validation";
+import { getFile } from "../storage";
+import { downloadMessageMedia, loadMediaMessage, MEDIA_TYPES, MEDIA_UNAVAILABLE, storeMessageMedia } from "./media";
 
 export type ConvFilter = "mine" | "all" | "unassigned" | "unread" | "closed";
 export type ConversationRow = {
@@ -60,6 +62,8 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
 export type MessageRow = {
   id: string; direction: "inbound" | "outbound"; sender_type: string; sender_name: string | null; body: string | null; media_type: string | null;
   status: string; error: string | null; channel: string; created_at: string; template_name: string | null;
+  /** ready = arquivo guardado; pending = ainda baixando; unavailable = o WhatsApp não entrega mais. */
+  media_state: "ready" | "pending" | "unavailable" | null;
 };
 
 export async function getConversation(ctx: AuthContext, id: string) {
@@ -82,7 +86,9 @@ export async function getConversation(ctx: AuthContext, id: string) {
         where cv.id = $1`, [id]);
     const [messages, tags, opportunity, events] = await Promise.all([
       db.query<MessageRow>(
-        `select * from (select m.id, m.direction, m.sender_type, u.name as sender_name, m.body, m.media_type, m.status, m.error, m.channel, m.created_at, m.template_name
+        `select * from (select m.id, m.direction, m.sender_type, u.name as sender_name, m.body, m.media_type, m.status, m.error, m.channel, m.created_at, m.template_name,
+                case when m.media_type not in ('image','video','audio','document','sticker') or m.media_type is null then null
+                     when m.media_url = '${MEDIA_UNAVAILABLE}' then 'unavailable' when m.media_url is not null then 'ready' else 'pending' end as media_state
            from messages m left join users u on u.id = m.sender_user_id where m.conversation_id = $1 order by m.created_at desc limit 300) x order by created_at`, [id]),
       db.query<{ id: string; name: string; color: string }>(`select t.id, t.name, t.color from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = $1 order by t.name`, [conv.contact_id]),
       db.maybeOne<{ id: string; stage_id: string; stage: string; value: string | null; status: string }>(
@@ -152,6 +158,8 @@ export async function sendFile(ctx: AuthContext, id: string, file: { name: strin
     const label = file.caption?.trim() || file.name;
     await db.exec(`insert into messages (id, company_id, conversation_id, contact_id, direction, sender_type, sender_user_id, body, media_type, status)
                    values ($1,$2,$3,$4,'outbound','user',$5,$6,$7,'queued')`, [msgId, companyId, id, c.contact_id, ctx.user.id, label, kind]);
+    // a cópia fica guardada para aparecer na conversa (mesmo armazenamento das mídias recebidas)
+    await storeMessageMedia(db, companyId, msgId, Buffer.from(file.base64, "base64"), file.type || "application/octet-stream", ctx.user.id);
     try {
       const r = await provider.sendMedia(creds, info.phone!, { type: kind, mimetype: file.type || "application/octet-stream", base64: file.base64, fileName: file.name.slice(0, 200), caption: file.caption });
       await db.exec(`update messages set status = 'sent', provider_message_id = $2 where id = $1`, [msgId, r.providerMessageId]);
@@ -166,6 +174,31 @@ export async function sendFile(ctx: AuthContext, id: string, file: { name: strin
   });
   if (out.error) throw new AppError("INTEGRATION", `Arquivo não enviado: ${out.error}`);
   return { messageId: out.messageId };
+}
+
+/**
+ * Arquivo de uma mídia da conversa, com as mesmas regras de acesso da conversa
+ * (vendedor: só as conversas dele). Mensagens antigas sem arquivo são baixadas na hora.
+ */
+export async function getMessageMedia(ctx: AuthContext, messageId: string) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  parse(uuid, messageId);
+  const r = await withScope(scopeOf(ctx), async (db) => {
+    const ok = await db.maybeOne<{ id: string; media_type: string | null; body: string | null }>(
+      `select m.id, m.media_type, m.body from messages m join conversations cv on cv.id = m.conversation_id
+        where m.id = $1 and m.company_id = $2 ${visibility(ctx)}`, [messageId, companyId]);
+    if (!ok || !ok.media_type || !MEDIA_TYPES.includes(ok.media_type)) throw notFound("Mídia não encontrada.");
+    const msg = (await loadMediaMessage(db, messageId))!;
+    if (!msg.media_url) {
+      // erro temporário: não marca nada (a transação confirma o que já foi feito) e avisa
+      try { await downloadMessageMedia(db, msg); } catch { return { file: null, retry: true, mediaType: ok.media_type, name: ok.body }; }
+    }
+    return { file: await getFile(db, companyId, `media/${messageId}`), retry: false, mediaType: ok.media_type, name: ok.body };
+  });
+  if (r.retry) throw new AppError("INTEGRATION", "Não foi possível baixar a mídia do WhatsApp agora. Tente novamente em instantes.");
+  if (!r.file) throw notFound("Esta mídia não está mais disponível no WhatsApp. Veja no celular.");
+  return { file: r.file, mediaType: r.mediaType, name: r.name };
 }
 
 // ---------------------------------------------------------------------

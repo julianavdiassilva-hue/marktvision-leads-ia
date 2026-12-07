@@ -9,6 +9,8 @@ import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
 import { ensureConversation, recordAssignment, resolveAssignee } from "../messaging";
 import { normalizePhone } from "@/lib/phone";
+import { enqueueMediaDownload, MEDIA_TYPES } from "../services/media";
+import type { MediaRef } from "../integrations/whatsapp/provider";
 
 export const OPT_OUT_WORDS = ["SAIR", "PARAR", "STOP", "CANCELAR", "DESCADASTRAR", "NAO QUERO", "NÃO QUERO"];
 
@@ -72,6 +74,12 @@ async function insertMessage(db: Db, a: { companyId: string; conversationId: str
     `insert into messages (company_id, conversation_id, contact_id, direction, sender_type, body, media_type, provider_message_id, status, channel, created_at)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict (company_id, provider_message_id) where provider_message_id is not null do nothing returning id`,
     [a.companyId, a.conversationId, a.contactId, a.direction, a.senderType, body, mediaType, a.m.id, a.status, a.channel, ts.toISOString()]);
+  // mídia: o arquivo é baixado pela fila (Evolution: mensagem original; Meta: id da mídia)
+  if (r.length && mediaType && MEDIA_TYPES.includes(mediaType)) {
+    const part = (a.m[a.m.type] ?? {}) as { id?: string };
+    const ref: MediaRef = (a.m.media_ref as MediaRef | undefined) ?? (part.id ? { id: part.id } : { providerMessageId: a.m.id });
+    await enqueueMediaDownload(db, a.companyId, r[0].id, ref);
+  }
   return { inserted: r.length > 0, body, at: ts };
 }
 

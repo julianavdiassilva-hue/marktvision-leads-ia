@@ -26,4 +26,11 @@ export interface WhatsAppProvider {
   sendTemplate(c: ProviderCredentials, toE164: string, name: string, language: string, params: string[]): Promise<SendResult>;
   /** Arquivos/imagens (opcional por provedor). */
   sendMedia?(c: ProviderCredentials, toE164: string, m: { type: "image" | "document" | "video" | "audio"; mimetype: string; base64: string; fileName: string; caption?: string }): Promise<SendResult>;
+  /** Baixa o arquivo de uma mídia recebida/enviada (imagem, áudio, vídeo, documento, figurinha). */
+  downloadMedia?(c: ProviderCredentials, ref: MediaRef): Promise<DownloadedMedia>;
 }
+
+/** Referência para baixar a mídia: id da mídia (Meta) ou a mensagem original (Evolution/Baileys). */
+export type MediaRef = { id?: string; providerMessageId?: string; raw?: unknown };
+export type DownloadedMedia = { data: Buffer; mimetype: string; fileName?: string | null };
+export const MAX_MEDIA_BYTES = 32 * 1024 * 1024;
