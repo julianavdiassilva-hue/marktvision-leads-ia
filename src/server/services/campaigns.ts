@@ -81,6 +81,13 @@ export async function saveCampaign(ctx: AuthContext, raw: DraftInput, id?: strin
       if (rows.some((r) => r.provider !== "evolution"))
         throw invalid("O rodízio entre números vale para conexões por QR Code. Números da API oficial da Meta enviam sozinhos.");
     }
+    // números marcados como "somente atendimento" nunca fazem disparos
+    if (i.whatsappConnectionId) {
+      const reserved = await db.maybeOne<{ display_name: string }>(
+        `select display_name from whatsapp_connections where company_id = $1 and id = any($2::uuid[]) and (settings->>'campaigns')::boolean is false limit 1`,
+        [companyId, [i.whatsappConnectionId, ...extras]]);
+      if (reserved) throw invalid(`O número "${reserved.display_name}" está reservado só para atendimento e não faz disparos. Escolha outro ou libere em WhatsApp Comercial.`);
+    }
     const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax };
     let campaignId = id;
     let status = "draft";
@@ -313,8 +320,9 @@ export async function contactsLite(ctx: AuthContext, sel: { ids?: string[]; list
 
 export async function whatsappOptions(ctx: AuthContext) {
   const companyId = assertCompany(ctx);
-  return withScope(scopeOf(ctx), (db) => db.query<{ id: string; display_name: string; phone_number: string | null; status: string; provider: string }>(
-    `select id, display_name, phone_number, status, provider from whatsapp_connections where company_id = $1 order by display_name`, [companyId]));
+  return withScope(scopeOf(ctx), (db) => db.query<{ id: string; display_name: string; phone_number: string | null; status: string; provider: string; campaigns: boolean }>(
+    `select id, display_name, phone_number, status, provider, coalesce((settings->>'campaigns')::boolean, true) as campaigns
+       from whatsapp_connections where company_id = $1 order by display_name`, [companyId]));
 }
 
 export async function saveSelectionAsList(ctx: AuthContext, name: string, ids: string[]) {

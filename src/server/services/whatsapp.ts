@@ -24,7 +24,7 @@ export type ConnectInput = z.input<typeof connectSchema>;
 export type ConnectionRow = {
   id: string; display_name: string; phone_number: string | null; phone_number_id: string | null; business_account_id: string | null;
   status: string; connected_at: string | null; last_sync_at: string | null; last_error: string | null; quality_rating: string | null;
-  settings: { per_minute?: number }; templates: number; messages_month: number; provider: string;
+  settings: { per_minute?: number; campaigns?: boolean }; templates: number; messages_month: number; provider: string;
   connection_mode: string; onboarding: Record<string, unknown>;
 };
 
@@ -167,6 +167,17 @@ export async function updateConnectionSettings(ctx: AuthContext, id: string, per
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, id);
     await db.exec(`update whatsapp_connections set settings = settings || $2 where id = $1`, [id, { per_minute: pm }]);
+  });
+}
+
+/** Define se o número faz disparos de campanhas ou fica reservado só para atendimento (evita bloqueio do número principal). */
+export async function setConnectionCampaignUse(ctx: AuthContext, id: string, enabled: boolean) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "whatsapp");
+  assertCompanyAdmin(ctx);
+  return withScope(scopeOf(ctx), async (db) => {
+    await loadOwn(db, companyId, id);
+    await db.exec(`update whatsapp_connections set settings = settings || $2 where id = $1`, [id, { campaigns: !!enabled }]);
   });
 }
 

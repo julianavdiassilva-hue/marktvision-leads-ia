@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { disconnectAction, manualConnectAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
+import { disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
 import { fmtDateTime, fmtInt } from "@/lib/format";
 import type { ConnectionRow } from "@/server/services/whatsapp";
 import { QrConnect } from "./qr-connect";
@@ -38,7 +38,8 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
     <section className="panel p-5" data-testid={`conexao-${c.id}`}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5"><h3 className="text-[19px] font-bold">{c.display_name}</h3><Badge tone={tone}>{label}</Badge><Badge tone="gray">{MODE[c.connection_mode] ?? c.connection_mode}</Badge></div>
+          <div className="flex flex-wrap items-center gap-2.5"><h3 className="text-[19px] font-bold">{c.display_name}</h3><Badge tone={tone}>{label}</Badge><Badge tone="gray">{MODE[c.connection_mode] ?? c.connection_mode}</Badge>
+            {c.settings?.campaigns === false ? <Badge tone="amber">Só atendimento</Badge> : <Badge tone="green">Faz disparos</Badge>}</div>
           <p className="mt-1 text-[16px] font-semibold tabular-nums">{c.phone_number ?? "Número não informado"}</p>
           <p className="mt-1 text-[14px] text-muted">
             Conectado em {fmtDateTime(c.connected_at)} · última sincronização {fmtDateTime(c.last_sync_at)}
@@ -77,6 +78,12 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
             <button className="btn btn-secondary btn-sm mt-2" disabled={pending} onClick={() => run(() => setMembersAction(c.id, [...sel]))}>Salvar vendedores</button>
           </div>
           <div>
+            <p className="label">Uso nas campanhas</p>
+            <label className="mb-3 flex cursor-pointer items-start gap-2 text-[14.5px]">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={c.settings?.campaigns !== false} disabled={pending}
+                aria-label={`Usar ${c.display_name} nos disparos`} onChange={(e) => run(() => setCampaignUseAction(c.id, e.target.checked))} />
+              <span>Usar este número nos disparos<span className="block text-[13px] text-muted">Desmarque no número principal (oficial) para ele só atender e nunca disparar.</span></span>
+            </label>
             <label className="label" htmlFor={`rate-${c.id}`}>Ritmo de envio das campanhas</label>
             <div className="flex gap-2"><input id={`rate-${c.id}`} className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} /><span className="self-center text-[14px] text-muted">/min</span></div>
             <button className="btn btn-secondary btn-sm mt-2" disabled={pending} onClick={() => run(() => setRateAction(c.id, Number(rate)))}>Salvar ritmo</button>

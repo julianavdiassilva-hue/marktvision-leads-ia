@@ -3,7 +3,7 @@ import { runAction } from "@/server/action";
 import { AppError } from "@/server/errors";
 import {
   completeEmbeddedSignup, connectNumber, disconnectNumber, setConnectionMembers, syncTemplates, testConnection,
-  updateConnectionSettings, type ConnectInput, type SignupInput,
+  setConnectionCampaignUse, updateConnectionSettings, type ConnectInput, type SignupInput,
 } from "@/server/services/whatsapp";
 
 export async function completeSignupAction(input: SignupInput) {
@@ -31,6 +31,13 @@ export async function setMembersAction(id: string, userIds: string[]) {
 }
 export async function setRateAction(id: string, perMinute: number) {
   return runAction(async (ctx) => { await updateConnectionSettings(ctx, id, perMinute); return { message: "Ritmo de envio atualizado." }; });
+}
+
+export async function setCampaignUseAction(id: string, enabled: boolean) {
+  return runAction(async (ctx) => {
+    await setConnectionCampaignUse(ctx, id, enabled);
+    return { message: enabled ? "Este número agora pode fazer disparos de campanhas." : "Número reservado só para atendimento: ele não fará disparos." };
+  });
 }
 
 export async function startQrAction(displayName: string, reuseId?: string) {

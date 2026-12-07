@@ -3,7 +3,8 @@ import { Client } from "pg";
 import { closePool } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { createContact } from "@/server/services/contacts";
-import { campaignTransition, getCampaign, saveCampaign } from "@/server/services/campaigns";
+import { campaignTransition, getCampaign, saveCampaign, whatsappOptions } from "@/server/services/campaigns";
+import { setConnectionCampaignUse } from "@/server/services/whatsapp";
 import { runWorkerOnce } from "@/server/jobs/worker";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import { AppError } from "@/server/errors";
@@ -105,5 +106,15 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     const id2 = (await saveCampaign(gestor, { name: "Todos fora", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: [ids.rows[0].id] })).id;
     expect((await err(campaignTransition(gestor, id2, "start")))?.message).toMatch(/Nenhum dos números/);
     await setStatus("A", "connected"); await setStatus("B", "connected"); await setStatus("C", "connected");
+  });
+
+  it("número principal reservado só para atendimento não entra nos disparos", async () => {
+    await setConnectionCampaignUse(gestor, conn.A, false);
+    expect((await whatsappOptions(gestor)).find((c) => c.id === conn.A)?.campaigns).toBe(false);
+    expect((await err(saveCampaign(gestor, { name: "Com A", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B], messageBody: "Oi" })))?.message).toMatch(/reservado só para atendimento/);
+    expect((await err(saveCampaign(gestor, { name: "Com A extra", whatsappConnectionId: conn.B, extraConnectionIds: [conn.A], messageBody: "Oi" })))?.message).toMatch(/reservado/);
+    const ok = await saveCampaign(gestor, { name: "Só B e C", whatsappConnectionId: conn.B, extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, messageBody: "Oi" });
+    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10 });
+    await setConnectionCampaignUse(gestor, conn.A, true);
   });
 });

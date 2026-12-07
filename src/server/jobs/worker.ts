@@ -36,9 +36,9 @@ async function dispatchCampaign(job: Job): Promise<Result> {
     // números da campanha: o principal + os extras do rodízio (só os conectados, na ordem escolhida)
     const ds = dispatchSettings(c.settings as Record<string, unknown>);
     const ids = [c.whatsapp_connection_id, ...ds.extraConnectionIds];
-    const conns = (await db.query<{ id: string; status: string; settings: { per_minute?: number }; provider: string }>(
+    const conns = (await db.query<{ id: string; status: string; settings: { per_minute?: number; campaigns?: boolean }; provider: string }>(
       `select id, status, settings, provider from whatsapp_connections where company_id = $1 and id = any($2::uuid[])`, [c.company_id, ids]))
-      .filter((w) => w.status === "connected").sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      .filter((w) => w.status === "connected" && w.settings?.campaigns !== false) // reservado só para atendimento: não dispara.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     const conn = conns[0];
     if (!conn) {
       await db.exec(`update campaigns set status = 'paused', paused_at = now() where id = $1`, [campaignId]);

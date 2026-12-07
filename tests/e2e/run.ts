@@ -765,8 +765,11 @@ async function main() {
       await page.goto(`${BASE}/campanhas/nova`);
       await page.fill("#campaign-name", "Campanha Rodízio E2E");
       await page.getByRole("button", { name: /WhatsApp/ }).first().click();
-      await page.locator("label").filter({ hasText: "Comercial QR" }).locator("input[type=radio]").check();
-      await page.getByLabel("Usar Disparos 2 no rodízio").check();
+      await page.getByLabel("Disparar pelo número Comercial QR").check();
+      await page.getByLabel("Disparar pelo número Disparos 2").check();
+      await page.getByTestId("ordem-rodizio").getByText(/Comercial QR → Disparos 2 → Comercial QR/).waitFor();
+      await page.getByRole("button", { name: "20 segundos" }).click();
+      assert((await page.getByTestId("ritmo").innerText()).includes("a cada 20 segundos"), "delay fixo de 20 s não aplicado");
       await page.getByRole("button", { name: /Mais seguro/ }).click();
       const ritmo = await page.getByTestId("ritmo").innerText();
       assert(ritmo.includes("2 número(s) conectado(s)") && ritmo.includes("45–90"), "resumo do ritmo incorreto: " + ritmo);
