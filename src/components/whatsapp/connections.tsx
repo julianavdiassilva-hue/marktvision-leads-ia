@@ -2,11 +2,11 @@
 import clsx from "clsx";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleHelp, Loader2, Stethoscope, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
+import { diagnosticsAction, disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
 import { fmtDateTime, fmtInt } from "@/lib/format";
-import type { ConnectionRow } from "@/server/services/whatsapp";
+import type { ConnectionRow, DiagnosticItem } from "@/server/services/whatsapp";
 import { QrConnect } from "./qr-connect";
 import type { ActionResult } from "@/server/action";
 
@@ -117,5 +117,39 @@ export function ManualConnect() {
         </form>
       )}
     </div>
+  );
+}
+
+/** Diagnóstico da conexão por QR Code: mostra o que está impedindo de conectar (sem alterar nada). */
+export function ConnectionDiagnostics() {
+  const [items, setItems] = useState<DiagnosticItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const check = () => start(async () => {
+    setError(null);
+    const r = await diagnosticsAction();
+    if (!r.ok) { setItems(null); setError(r.error); } else setItems(r.data as DiagnosticItem[]);
+  });
+  return (
+    <section className="panel mt-6 p-5" data-testid="diagnostico">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[17px] font-bold">Diagnóstico da conexão</h3>
+          <p className="text-[14px] text-muted">Não está conectando? Verifique aqui o servidor de conexão, o limite de números e a situação real de cada número.</p>
+        </div>
+        <button className="btn btn-secondary btn-sm" disabled={pending} onClick={check}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stethoscope className="h-4 w-4" />}Verificar agora</button>
+      </div>
+      {error && <p role="alert" className="mt-3 text-[14.5px] font-medium text-danger">{error}</p>}
+      {items && (
+        <ul className="mt-4 space-y-2">
+          {items.map((it, i) => (
+            <li key={i} className="flex items-start gap-2.5 rounded-lg border border-line px-3 py-2">
+              {it.ok === true ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand" /> : it.ok === false ? <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" /> : <CircleHelp className="mt-0.5 h-5 w-5 shrink-0 text-muted" />}
+              <span><b className="text-[14.5px]">{it.label}</b><span className="block text-[13.5px] text-muted">{it.detail}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

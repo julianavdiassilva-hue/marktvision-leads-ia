@@ -4,7 +4,7 @@ import { closePool } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { createContact, listContacts } from "@/server/services/contacts";
 import { campaignTransition, getCampaign, saveCampaign } from "@/server/services/campaigns";
-import { disconnectNumber, listConnections, pollQrConnection, setConnectionMembers, startQrConnection } from "@/server/services/whatsapp";
+import { connectionDiagnostics, disconnectNumber, listConnections, pollQrConnection, setConnectionMembers, startQrConnection } from "@/server/services/whatsapp";
 import { authenticateEvolution, peerOf, processEvolutionWebhook } from "@/server/webhooks/evolution";
 import { runWorkerOnce } from "@/server/jobs/worker";
 import { AppError } from "@/server/errors";
@@ -14,6 +14,7 @@ import { ADMIN, loginAs } from "./helpers";
 // ---------- simulador local da Evolution API (somente teste) ----------
 type Call = { method: string; path: string; body: Record<string, unknown> | null; apikey: string | null };
 const calls: Call[] = [];
+const committedAtCreate: boolean[] = [];
 const state = new Map<string, string>();
 let seq = 0;
 function evo() {
@@ -21,7 +22,11 @@ function evo() {
     const u = new URL(url); const path = u.pathname + u.search; const body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({ method: init?.method ?? "GET", path, body, apikey: (init?.headers as Record<string, string>)?.apikey ?? null });
     const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
-    if (u.pathname === "/instance/create") { state.set(body.instanceName, "close"); return ok({ instance: { instanceName: body.instanceName }, hash: "H", qrcode: { base64: "data:image/png;base64,QR1", code: "1@abc" } }); }
+    if (u.pathname === "/") return ok({ status: 200, message: "Welcome", version: "2.3.8" });
+    if (u.pathname === "/instance/create") {
+      // a conexão já precisa estar gravada (confirmada) quando a sessão é criada: os avisos chegam em seguida
+      committedAtCreate.push((await owner((db) => db.query(`select 1 from whatsapp_connections where instance_name = $1`, [body.instanceName]))).rowCount === 1);
+      state.set(body.instanceName, "close"); return ok({ instance: { instanceName: body.instanceName }, hash: "H", qrcode: { base64: "data:image/png;base64,QR1", code: "1@abc" } }); }
     const name = decodeURIComponent(u.pathname.split("/").pop()!);
     if (u.pathname.startsWith("/instance/connectionState/")) return state.has(name) ? ok({ instance: { instanceName: name, state: state.get(name) } }) : new Response("{}", { status: 404 });
     if (u.pathname.startsWith("/instance/connect/")) return ok(u.searchParams.get("number") ? { pairingCode: "ABCD-1234", code: "2@x" } : { base64: "data:image/png;base64,QR2", code: "2@x" });
@@ -92,7 +97,7 @@ describe("Conexão por QR Code (Evolution API)", () => {
   it("webhook exige o segredo da sessão", async () => {
     expect(await authenticateEvolution(instance, secret)).toBe(true);
     expect(await authenticateEvolution(instance, "errado")).toBe(false);
-    expect(await authenticateEvolution("mv-inexistente", secret)).toBe(false);
+    expect(await authenticateEvolution("mv-inexistente", secret)).toBe("unknown");
   });
 
   it("escaneou: conexão aberta registra o número", async () => {
@@ -170,5 +175,23 @@ describe("Conexão por QR Code (Evolution API)", () => {
     const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r.settings]));
     expect(byId[att.id]).toMatchObject({ campaigns: false });
     expect(byId[d1.id]).toMatchObject({ campaigns: true });
+    expect(committedAtCreate.every(Boolean)).toBe(true);
+
+    // reconectar (novo QR): a sessão antiga é apagada no servidor e seus avisos são descartados sem erro
+    const old = String(calls.filter((c) => c.path === "/instance/create").at(-1)!.body!.instanceName);
+    calls.length = 0;
+    await startQrConnection(gestor, "Disparo 1", d1.id);
+    const novo = String(calls.find((c) => c.path === "/instance/create")!.body!.instanceName);
+    expect(novo).not.toBe(old);
+    expect(calls.map((c) => c.method + " " + c.path)).toContain(`DELETE /instance/delete/${old}`);
+    expect(await authenticateEvolution(old, "qualquer")).toBe("unknown");
+  });
+
+  it("diagnóstico mostra servidor, limite e situação de cada número (só administrador)", async () => {
+    const d = await connectionDiagnostics(gestor);
+    expect(d.find((x) => x.label.startsWith("Servidor de conexão"))).toMatchObject({ ok: true, detail: expect.stringContaining("2.3.8") });
+    expect(d.find((x) => x.label === 'Número "Disparo 1"')?.detail).toMatch(/aguardando|desconectado/);
+    expect(d.some((x) => x.label === "Limite de números do plano")).toBe(true);
+    await expectError(connectionDiagnostics(vend), "FORBIDDEN");
   });
 });

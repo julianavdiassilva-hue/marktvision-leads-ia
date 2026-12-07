@@ -9,7 +9,7 @@ import { QrConnect } from "@/components/whatsapp/qr-connect";
 import { teamOptions } from "@/server/services/contacts";
 import { Alert, Empty, PageHeader, Panel } from "@/components/ui";
 import { ConnectWhatsAppButtons } from "@/components/whatsapp/connect-button";
-import { ConnectionsList, ManualConnect } from "@/components/whatsapp/connections";
+import { ConnectionDiagnostics, ConnectionsList, ManualConnect } from "@/components/whatsapp/connections";
 
 export const metadata = { title: "WhatsApp Comercial" };
 
@@ -61,6 +61,7 @@ export default async function WhatsAppPage() {
       <h2 className="mb-3 text-[19px] font-bold">Números conectados</h2>
       {rows.length === 0 ? <div className="panel"><Empty title="Nenhum número conectado" description="Use “Conectar WhatsApp” acima. Depois de conectado, o número aparece automaticamente nas campanhas e na central de conversas." /></div>
         : <ConnectionsList rows={rows} team={team} members={members} canManage={isCompanyAdmin(ctx)} />}
+      {isCompanyAdmin(ctx) && qr.ready && <ConnectionDiagnostics />}
       {ctx.user.isPlatformAdmin && (
         <Panel title="Configuração técnica da plataforma (visível só ao administrador geral)" className="mt-6">
           <ul className="space-y-1.5 text-[14.5px]">

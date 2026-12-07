@@ -327,6 +327,49 @@ export function qrConfig() {
 const appBaseUrl = () => (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
 export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
 
+export type DiagnosticItem = { label: string; ok: boolean | null; detail: string };
+
+/**
+ * Diagnóstico da conexão por QR Code (mostrado ao administrador): servidor de conexão, endereço de retorno,
+ * limite do plano e situação real de cada número no servidor. Não altera nada.
+ */
+export async function connectionDiagnostics(ctx: AuthContext): Promise<DiagnosticItem[]> {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "whatsapp");
+  assertCompanyAdmin(ctx);
+  const { evolutionApi, evolutionConfig } = await import("../integrations/whatsapp/evolution");
+  const out: DiagnosticItem[] = [];
+  const cfg = evolutionConfig();
+  const base = (process.env.EVOLUTION_WEBHOOK_BASE || appBaseUrl()).replace(/\/$/, "");
+  out.push({ label: "Configuração do servidor de conexão", ok: cfg.ready && !!base,
+    detail: cfg.ready ? (base ? `Configurado. Retorno das mensagens em ${base}/api/webhooks/evolution` : "APP_URL não definida: o WhatsApp não saberia para onde enviar as mensagens.") : "EVOLUTION_API_URL / EVOLUTION_API_KEY não definidas." });
+  let serverOk = false;
+  if (cfg.ready) {
+    try { const i = await evolutionApi.info(); serverOk = true; out.push({ label: "Servidor de conexão (Evolution) respondendo", ok: true, detail: `Versão ${i.version ?? "desconhecida"}.` }); }
+    catch (e) { out.push({ label: "Servidor de conexão (Evolution) respondendo", ok: false, detail: `${e instanceof Error ? e.message : String(e)} No servidor, rode: ./servidor.sh status` }); }
+  }
+  const { rows, limit } = await withScope(scopeOf(ctx), async (db) => ({
+    rows: await db.query<{ id: string; display_name: string; instance_name: string | null; status: string; last_error: string | null; last_sync_at: string | null; provider: string }>(
+      `select id, display_name, instance_name, status, last_error, last_sync_at, provider from whatsapp_connections where company_id = $1 order by created_at`, [companyId]),
+    limit: (await companyLimits(db, companyId)).max_whatsapp_connections,
+  }));
+  out.push({ label: "Limite de números do plano", ok: limit == null || rows.length < limit,
+    detail: limit == null ? `Sem limite (${rows.length} em uso).` : `${rows.length} de ${limit} em uso.${rows.length >= limit ? " Limite atingido: novos números não podem ser conectados — aumente em Empresas → limites." : ""}` });
+  const STATE: Record<string, string> = { open: "conectado no servidor", close: "desconectado no servidor (precisa ler o QR de novo)", connecting: "aguardando leitura do QR Code" };
+  for (const r of rows.filter((x) => x.provider === "evolution")) {
+    let detail = `No sistema: ${r.status === "connected" ? "conectado" : r.status === "pending" ? "aguardando QR" : "desconectado"}`;
+    let ok: boolean | null = r.status === "connected";
+    if (serverOk && r.instance_name) {
+      try { const st = await evolutionApi.state(r.instance_name); detail += ` · ${STATE[st] ?? `servidor: ${st}`}`; ok = st === "open"; }
+      catch (e) { detail += ` · ${e instanceof Error ? e.message : "sem resposta do servidor"}`; ok = false; }
+    }
+    if (r.last_sync_at) detail += ` · última atividade ${new Date(r.last_sync_at).toLocaleString("pt-BR", { timeZone: process.env.APP_TIMEZONE || "America/Belem" })}`;
+    if (r.last_error) detail += ` · último erro: ${r.last_error}`;
+    out.push({ label: `Número "${r.display_name}"`, ok, detail });
+  }
+  return out;
+}
+
 /** Passo 1: cria a sessão da empresa e devolve o QR Code. */
 /**
  * Passo 1 (QR Code). `purpose`: "attendance" = número principal, só atende (nunca dispara);
@@ -342,11 +385,14 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
   const base = (process.env.EVOLUTION_WEBHOOK_BASE || appBaseUrl()).replace(/\/$/, "");
   if (!base) throw new AppError("INTEGRATION", "APP_URL não configurada: o servidor do WhatsApp não saberia para onde enviar as mensagens.");
   const secret = randomBytes(24).toString("hex");
-  return withScope(scopeOf(ctx), async (db) => {
+  // 1) grava a conexão e CONFIRMA antes de criar a sessão: os primeiros avisos do servidor de conexão chegam
+  //    em milissegundos e precisam encontrar a sessão e o segredo já salvos (senão são recusados com 401)
+  const { id, instance, oldInstance } = await withScope(scopeOf(ctx), async (db) => {
     let id = reuseId;
+    let oldInstance: string | null = null;
     if (id) {
-      const w = await loadOwn(db, companyId, id);
-      void w;
+      await loadOwn(db, companyId, id);
+      oldInstance = (await db.one<{ instance_name: string | null }>(`select instance_name from whatsapp_connections where id = $1`, [id])).instance_name;
     } else {
       const limits = await companyLimits(db, companyId);
       const { n } = await db.one<{ n: number }>(`select count(*)::int as n from whatsapp_connections where company_id = $1`, [companyId]);
@@ -361,11 +407,22 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
        on conflict (id) do update set display_name = excluded.display_name, instance_name = excluded.instance_name,
          webhook_secret_hash = excluded.webhook_secret_hash, status = 'pending', last_error = null`,
       [id, companyId, name, instance, hashSecret(secret), { per_minute: 10, campaigns: purpose !== "attendance" }, ctx.user.id]);
-    let qr;
-    try { qr = await evolutionApi.createInstance(instance, `${base}/api/webhooks/evolution`, secret); } catch (e) { throw providerError(e); }
     await audit(db, ctx, "whatsapp.qr_start", { type: "whatsapp_connection", id }, { instance });
-    return { id: id!, qr };
+    return { id: id!, instance, oldInstance };
   });
+  // 2) cria a sessão no servidor de conexão
+  let qr;
+  try { qr = await evolutionApi.createInstance(instance, `${base}/api/webhooks/evolution`, secret); }
+  catch (e) {
+    const err = providerError(e);
+    await withScope(scopeOf(ctx), (db) => reuseId
+      ? db.exec(`update whatsapp_connections set status = 'error', last_error = $2 where id = $1`, [id, err instanceof Error ? err.message : "Falha ao criar a sessão."])
+      : db.exec(`delete from whatsapp_connections where id = $1 and status = 'pending'`, [id])); // tentativa nova que falhou não ocupa o limite
+    throw err;
+  }
+  // 3) reconexão: apaga a sessão antiga no servidor (senão ela continua ativa e enviando avisos recusados)
+  if (oldInstance && oldInstance !== instance) await evolutionApi.remove(oldInstance).catch(() => {});
+  return { id, qr };
 }
 
 /** Passo 2 (repetido a cada ~15s): situação da conexão e QR atualizado; opcionalmente código de pareamento. */

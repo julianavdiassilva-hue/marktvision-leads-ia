@@ -239,6 +239,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Correção da conexão por QR Code — ✅ (07/12/2026, aguardando atualização do servidor)
+- Log do servidor mostrou avisos da Evolution recusados com 401. Causas: (1) a sessão era criada no servidor ANTES de a conexão ser gravada no banco (transação ainda aberta), então os primeiros avisos não encontravam a sessão; (2) ao "Gerar novo QR Code" a sessão antiga continuava ativa no servidor, enviando avisos recusados.
+- Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
+- Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
+
 ## Campanha: escolha dos números e delay mais claros — ✅ (07/12/2026, aguardando atualização do servidor)
 - Etapa 5 da campanha refeita: todos os números aparecem com caixa de marcar (até 5); a ordem marcada (1º, 2º, 3º) é a ordem do rodízio, com resumo "A → B → C → A…". Antes o rodízio só aparecia depois de escolher o número principal.
 - "Tempo entre uma mensagem e outra": botões 10 s, 20 s, 30 s, 45 s, 1 min, 90 s, 2 min; ou variar entre mínimo e máximo (atalhos Mais seguro/Moderado/Rápido).

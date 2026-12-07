@@ -33,6 +33,11 @@ export async function setRateAction(id: string, perMinute: number) {
   return runAction(async (ctx) => { await updateConnectionSettings(ctx, id, perMinute); return { message: "Ritmo de envio atualizado." }; });
 }
 
+export async function diagnosticsAction() {
+  const { connectionDiagnostics } = await import("@/server/services/whatsapp");
+  return runAction(async (ctx) => ({ data: await connectionDiagnostics(ctx) }));
+}
+
 export async function setCampaignUseAction(id: string, enabled: boolean) {
   return runAction(async (ctx) => {
     await setConnectionCampaignUse(ctx, id, enabled);

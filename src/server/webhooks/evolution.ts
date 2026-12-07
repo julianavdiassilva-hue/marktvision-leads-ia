@@ -54,10 +54,12 @@ async function connByInstance(db: Db, instance: string) {
     `select id, company_id, phone_number, connection_mode, webhook_secret_hash from whatsapp_connections where provider = 'evolution' and instance_name = $1`, [instance]);
 }
 
-export async function authenticateEvolution(instance: string | undefined, secret: string | null) {
+/** "unknown" = sessão que não existe mais no sistema (antiga/excluída): o aviso é descartado sem erro. */
+export async function authenticateEvolution(instance: string | undefined, secret: string | null): Promise<boolean | "unknown"> {
   if (!instance || !secret) return false;
   const c = await withScope(SYSTEM, (db) => connByInstance(db, instance));
-  if (!c?.webhook_secret_hash) return false;
+  if (!c) return "unknown";
+  if (!c.webhook_secret_hash) return false;
   const a = Buffer.from(hashSecret(secret), "hex"), b = Buffer.from(c.webhook_secret_hash, "hex");
   return a.length === b.length && timingSafeEqual(a, b);
 }

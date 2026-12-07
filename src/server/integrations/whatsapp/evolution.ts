@@ -61,6 +61,11 @@ export const evolutionApi = {
     const r = await evo<{ instance?: { state?: string } }>(`/instance/connectionState/${encodeURIComponent(instanceName)}`);
     return r.instance?.state ?? "close";
   },
+  /** Versão do servidor (também confirma que a chave está correta). */
+  async info(): Promise<{ version: string | null }> {
+    const r = await evo<{ version?: string }>("/", { timeoutMs: 10_000 });
+    return { version: r.version ?? null };
+  },
   async logout(instanceName: string) { await evo(`/instance/logout/${encodeURIComponent(instanceName)}`, { method: "DELETE" }); },
   async remove(instanceName: string) { await evo(`/instance/delete/${encodeURIComponent(instanceName)}`, { method: "DELETE" }); },
 };

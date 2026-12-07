@@ -114,6 +114,9 @@ Períodos rápidos no horário local · leads do disparo x espontâneos, respond
 ## Modelo de planilha — Integração (1) ✅ (total 180/180) · E2E (1) ✅ (total 68/68)
 Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automaticamente. E2E: baixa CSV ("Nome;Telefone") e Excel (abas Contatos e Instruções), envia o próprio modelo e as 2 colunas são associadas sem ajuste; prévia com 2 contatos novos.
 
+## Correção do QR Code — Integração (2) ✅ (total 186/186) · E2E ✅ (69/69)
+Conexão já gravada quando a sessão é criada · reconexão apaga a sessão antiga e seus avisos viram "desconhecida" · diagnóstico mostra versão do servidor, limite e situação dos números (vendedor não acessa).
+
 ## Números só para atendimento e delay fixo — Integração (1) ✅ (total 184/184) · E2E atualizado ✅ (69/69)
 Conexão de atendimento nasce com `campaigns=false` e de disparo com `true` (Evolution de teste); número reservado recusado como principal e como extra; campanha só com B e C e delay fixo de 10 s salva. E2E: marcar 2 números, resumo do rodízio, botão "20 segundos" e atalho "Mais seguro".
 
