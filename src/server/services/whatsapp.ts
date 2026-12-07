@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { evolutionConfig } from "../integrations/whatsapp/evolution";
 import { z } from "zod";
 import type { AuthContext } from "../auth/core";
-import { withScope, type Db } from "../db";
+import { withScope, SYSTEM, type Db } from "../db";
 import { AppError, notFound } from "../errors";
 import { assertCompany, assertCompanyAdmin, assertFeature, scopeOf } from "../guards";
 import { audit } from "../audit";
@@ -443,6 +443,36 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
   // 3) reconexão: apaga a sessão antiga no servidor (senão ela continua ativa e enviando avisos recusados)
   if (oldInstance && oldInstance !== instance) await evolutionApi.remove(oldInstance).catch(() => {});
   return { id, qr };
+}
+
+/** Encerra uma sessão de QR Code que não foi lida (janela fechada): apaga a sessão no servidor de conexão. */
+export async function cancelQrConnection(ctx: AuthContext, id: string) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "whatsapp");
+  assertCompanyAdmin(ctx);
+  const w = await withScope(scopeOf(ctx), async (db) => {
+    await loadOwn(db, companyId, id);
+    return db.one<{ status: string; instance_name: string | null; connected_at: string | null }>(`select status, instance_name, connected_at from whatsapp_connections where id = $1`, [id]);
+  });
+  if (w.status !== "pending") return; // já conectou: nada a cancelar
+  await dropPendingSession(id, w.instance_name, !!w.connected_at);
+}
+
+/** Sessão pendente abandonada: apaga no servidor; conexão nova é removida, reconexão volta a "desconectado". */
+async function dropPendingSession(id: string, instance: string | null, wasConnectedBefore: boolean) {
+  const { evolutionApi } = await import("../integrations/whatsapp/evolution");
+  if (instance) await evolutionApi.remove(instance).catch(() => {});
+  await withScope(SYSTEM, (db) => wasConnectedBefore
+    ? db.exec(`update whatsapp_connections set status = 'disconnected', instance_name = null where id = $1 and status = 'pending'`, [id])
+    : db.exec(`delete from whatsapp_connections where id = $1 and status = 'pending'`, [id]));
+}
+
+/** Limpeza periódica: QR Codes gerados há mais de 15 minutos e nunca lidos. */
+export async function cleanupAbandonedQr() {
+  const rows = await withScope(SYSTEM, (db) => db.query<{ id: string; instance_name: string | null; connected_at: string | null }>(
+    `select id, instance_name, connected_at from whatsapp_connections where provider = 'evolution' and status = 'pending' and updated_at < now() - interval '15 minutes'`));
+  for (const r of rows) await dropPendingSession(r.id, r.instance_name, !!r.connected_at);
+  return rows.length;
 }
 
 /** Passo 2 (repetido a cada ~15s): situação da conexão e QR atualizado; opcionalmente código de pareamento. */

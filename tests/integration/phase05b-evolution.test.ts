@@ -4,7 +4,7 @@ import { closePool } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { createContact, listContacts } from "@/server/services/contacts";
 import { campaignTransition, getCampaign, saveCampaign } from "@/server/services/campaigns";
-import { connectionDiagnostics, disconnectNumber, listConnections, pollQrConnection, setConnectionMembers, startQrConnection } from "@/server/services/whatsapp";
+import { cancelQrConnection, cleanupAbandonedQr, connectionDiagnostics, disconnectNumber, listConnections, pollQrConnection, setConnectionMembers, startQrConnection } from "@/server/services/whatsapp";
 import { authenticateEvolution, peerOf, processEvolutionWebhook } from "@/server/webhooks/evolution";
 import { runWorkerOnce } from "@/server/jobs/worker";
 import { AppError } from "@/server/errors";
@@ -185,6 +185,22 @@ describe("Conexão por QR Code (Evolution API)", () => {
     expect(novo).not.toBe(old);
     expect(calls.map((c) => c.method + " " + c.path)).toContain(`DELETE /instance/delete/${old}`);
     expect(await authenticateEvolution(old, "qualquer")).toBe("unknown");
+  });
+
+  it("QR Code não lido: fechar a janela ou 15 minutos sem leitura encerram a sessão no servidor", async () => {
+    const a = await startQrConnection(gestor, "Abandonado", undefined, "dispatch");
+    const instA = String(calls.filter((c) => c.path === "/instance/create").at(-1)!.body!.instanceName);
+    await cancelQrConnection(gestor, a.id);
+    expect(calls.map((c) => c.method + " " + c.path)).toContain(`DELETE /instance/delete/${instA}`);
+    expect((await listConnections(gestor)).some((c) => c.id === a.id)).toBe(false); // nova: removida (não ocupa limite)
+    const b = await startQrConnection(gestor, "Esquecido", undefined, "dispatch");
+    await owner(async (db) => {
+      await db.query("alter table whatsapp_connections disable trigger wa_updated");
+      await db.query(`update whatsapp_connections set updated_at = now() - interval '20 minutes' where id = $1`, [b.id]);
+      await db.query("alter table whatsapp_connections enable trigger wa_updated");
+    });
+    expect(await cleanupAbandonedQr()).toBeGreaterThanOrEqual(1);
+    expect((await listConnections(gestor)).some((c) => c.id === b.id)).toBe(false);
   });
 
   it("diagnóstico mostra servidor, limite e situação de cada número (só administrador)", async () => {

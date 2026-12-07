@@ -38,6 +38,11 @@ export async function archiveConversationsAction(id: string) {
   return runAction(async (ctx) => { const n = await archiveConversationsOf(ctx, id); return { message: `${n} conversa(s) arquivada(s). Se o cliente mandar nova mensagem para este número, a conversa volta.` }; });
 }
 
+export async function cancelQrAction(id: string) {
+  const { cancelQrConnection } = await import("@/server/services/whatsapp");
+  return runAction(async (ctx) => { await cancelQrConnection(ctx, id); });
+}
+
 export async function diagnosticsAction() {
   const { connectionDiagnostics } = await import("@/server/services/whatsapp");
   return runAction(async (ctx) => ({ data: await connectionDiagnostics(ctx) }));

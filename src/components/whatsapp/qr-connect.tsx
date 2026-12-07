@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, QrCode, RefreshCw } from "lucide-react";
 import { Modal } from "@/components/forms";
-import { pollQrAction, startQrAction } from "@/app/actions/whatsapp";
+import { cancelQrAction, pollQrAction, startQrAction } from "@/app/actions/whatsapp";
 import type { QrResult } from "@/server/integrations/whatsapp/evolution";
 
 export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, defaultName, description }: {
@@ -65,7 +65,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
           </>
         )}
       </button>
-      <Modal open={open} onClose={() => { stop(); setOpen(false); setId(null); setQr(null); }} title="Conectar WhatsApp" description="Sessão exclusiva da sua empresa. Leva menos de um minuto.">
+      <Modal open={open} onClose={() => { stop(); if (id && !connected) void cancelQrAction(id).then(() => router.refresh()); setOpen(false); setId(null); setQr(null); }} title="Conectar WhatsApp" description="Sessão exclusiva da sua empresa. Leva menos de um minuto.">
         {connected ? (
           <div className="py-6 text-center">
             <CheckCircle2 className="mx-auto h-14 w-14 text-brand" />

@@ -8,7 +8,7 @@ import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
 import { companyLimits } from "../permissions";
 import { ensureConversation, sendAndRecord, windowOpen } from "../messaging";
-import { credentialsOf } from "../services/whatsapp";
+import { cleanupAbandonedQr, credentialsOf } from "../services/whatsapp";
 import { metaOnboarding } from "../integrations/whatsapp/meta";
 import { distributePending, processWhatsAppWebhook } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
@@ -200,6 +200,7 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   // automações comerciais do CRM: alertas a cada 5 minutos (o próprio trabalho se reagenda)
   "crm.automations": async () => {
     await runCrmAutomations();
+    await cleanupAbandonedQr().catch((e) => console.error("[worker] limpeza de QR", e)); // QR Codes nunca lidos
     // conversas não respondidas que ficaram sem vendedor (ex.: nenhum vendedor ativo na hora) são distribuídas assim que houver
     await withScope(SYSTEM, async (db) => {
       const cs = await db.query<{ company_id: string }>(`select distinct company_id from conversations where assigned_user_id is null and status <> 'closed'`);

@@ -239,6 +239,9 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## QR Codes abandonados — ✅ (07/12/2026, aguardando atualização do servidor)
+- Diagnóstico real mostrou sessões só renovando o QR (nunca lidas). Agora fechar a janela sem ler apaga a sessão no servidor de conexão (conexão nova é removida e não ocupa o limite); QR não lido há 15 min é encerrado pela fila.
+
 ## Limpeza automática e diagnóstico no terminal — ✅ (07/12/2026, aguardando atualização do servidor)
 - Migração 0016: arquiva (tira da Central) as conversas de números desconectados ou excluídos — roda sozinha na atualização.
 - Desconectar um número (pela plataforma ou no celular) arquiva as conversas dele; nova mensagem para um número conectado traz a conversa de volta.
