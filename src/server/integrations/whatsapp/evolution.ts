@@ -70,6 +70,9 @@ export const evolutionApi = {
   async remove(instanceName: string) { await evo(`/instance/delete/${encodeURIComponent(instanceName)}`, { method: "DELETE" }); },
 };
 
+/** Destino: telefone (só dígitos) ou o código interno do WhatsApp (…@lid) quando o cliente não tem telefone visível. */
+const dest = (to: string) => (to.includes("@") ? to : to.replace(/\D/g, ""));
+
 /** Mesmo contrato do provedor oficial: campanhas e conversas não mudam. */
 export const evolutionProvider: WhatsAppProvider = {
   async verify(c: ProviderCredentials) {
@@ -81,14 +84,14 @@ export const evolutionProvider: WhatsAppProvider = {
   async listTemplates() { return []; },
   async sendText(c, to, body) {
     const r = await evo<{ key?: { id?: string } }>(`/message/sendText/${encodeURIComponent(c.phoneNumberId)}`, {
-      method: "POST", body: { number: to.replace(/\D/g, ""), text: body }, timeoutMs: 60_000 });
+      method: "POST", body: { number: dest(to), text: body }, timeoutMs: 60_000 });
     if (!r.key?.id) throw new ProviderError("O servidor do WhatsApp não confirmou o envio.", true);
     return { providerMessageId: r.key.id };
   },
   async sendMedia(c, to, m) {
     const r = await evo<{ key?: { id?: string } }>(`/message/sendMedia/${encodeURIComponent(c.phoneNumberId)}`, {
       method: "POST", timeoutMs: 120_000,
-      body: { number: to.replace(/\D/g, ""), mediatype: m.type, mimetype: m.mimetype, caption: m.caption ?? "", fileName: m.fileName, media: m.base64 } });
+      body: { number: dest(to), mediatype: m.type, mimetype: m.mimetype, caption: m.caption ?? "", fileName: m.fileName, media: m.base64 } });
     if (!r.key?.id) throw new ProviderError("O servidor do WhatsApp não confirmou o envio do arquivo.", true);
     return { providerMessageId: r.key.id };
   },

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 import { closePool, SYSTEM, withScope } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
-import { getConversation, getMessageMedia, listConversations, sendFile } from "@/server/services/conversations";
+import { getConversation, getMessageMedia, listConversations, sendFile, sendMessage } from "@/server/services/conversations";
 import { mediaJob } from "@/server/services/media";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import type { AuthContext } from "@/server/auth/core";
@@ -93,6 +93,18 @@ describe("Mídias das conversas (imagem, áudio, vídeo, documento)", () => {
     expect(f.name).toBe("orcamento.pdf");
     expect(f.file.content.toString()).toContain("%PDF");
     expect((await getConversation(gestor, conv.id)).messages.find((m) => m.id === doc.id)?.media_state).toBe("ready");
+  });
+
+  it("cliente identificado só pelo código interno do WhatsApp (@lid): a resposta vai para esse código", async () => {
+    await processEvolutionWebhook({ event: "messages.upsert", instance, data: { key: { remoteJid: "99278252990646@lid", fromMe: false, id: `MD${++n}` },
+      pushName: "Cliente Lid", message: { conversation: "Tenho interesse no curso" }, messageTimestamp: Math.floor(Date.now() / 1000) } });
+    const conv = (await listConversations(gestor, { filter: "all" })).find((c) => c.contact_name === "Cliente Lid")!;
+    expect(conv.phone_e164).toBeNull();
+    const f = evolution({});
+    vi.stubGlobal("fetch", f);
+    await sendMessage(gestor, conv.id, "Olá! Sou a consultora Ana. Em que posso ajudar?");
+    const call = f.mock.calls.find(([u]) => String(u).includes("/message/sendText/"))!;
+    expect(JSON.parse(String(call[1]?.body))).toMatchObject({ number: "99278252990646@lid", text: "Olá! Sou a consultora Ana. Em que posso ajudar?" });
   });
 
   it("arquivo enviado pela plataforma fica guardado e aparece na conversa", async () => {

@@ -165,7 +165,7 @@ async function sendText(job: Job): Promise<Result> {
   const { conversationId, body, senderType, senderUserId } = job.payload as { conversationId: string; body: string; senderType?: "system" | "user" | "ai"; senderUserId?: string };
   await withScope(SYSTEM, async (db) => {
     const cv = await db.one<{ company_id: string; contact_id: string; whatsapp_connection_id: string; phone: string | null; provider: string }>(
-      `select cv.company_id, cv.contact_id, cv.whatsapp_connection_id, coalesce(c.whatsapp_e164, c.phone_e164) as phone, w.provider
+      `select cv.company_id, cv.contact_id, cv.whatsapp_connection_id, coalesce(c.whatsapp_e164, c.phone_e164, case when w.provider = 'evolution' and c.wa_user_id like '%@lid' then c.wa_user_id end) as phone, w.provider
          from conversations cv join contacts c on c.id = cv.contact_id join whatsapp_connections w on w.id = cv.whatsapp_connection_id where cv.id = $1`, [conversationId]);
     if (!cv.phone || (cv.provider !== "evolution" && !(await windowOpen(db, conversationId)))) return;
     const r = await sendAndRecord(db, { companyId: cv.company_id, connectionId: cv.whatsapp_connection_id, contactId: cv.contact_id, toE164: cv.phone,

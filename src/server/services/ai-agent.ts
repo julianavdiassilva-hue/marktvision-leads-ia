@@ -109,7 +109,7 @@ export async function aiReplyJob(conversationId: string) {
     const c = await db.maybeOne<{ company_id: string; contact_id: string; whatsapp_connection_id: string; ai_enabled: boolean; handled_by: string;
       company_name: string; phone: string | null; origin_campaign_id: string | null; response_mode: string | null; ai_last_outside_notice_at: string | null; assigned_user_id: string | null }>(
       `select cv.company_id, cv.contact_id, cv.whatsapp_connection_id, cv.ai_enabled, cv.handled_by, co.name as company_name,
-              coalesce(ct.whatsapp_e164, ct.phone_e164) as phone, cv.origin_campaign_id, ca.response_mode, cv.ai_last_outside_notice_at, cv.assigned_user_id
+              coalesce(ct.whatsapp_e164, ct.phone_e164, (select case when wc.provider = 'evolution' and ct.wa_user_id like '%@lid' then ct.wa_user_id end from whatsapp_connections wc where wc.id = cv.whatsapp_connection_id)) as phone, cv.origin_campaign_id, ca.response_mode, cv.ai_last_outside_notice_at, cv.assigned_user_id
          from conversations cv join companies co on co.id = cv.company_id join contacts ct on ct.id = cv.contact_id
          left join campaigns ca on ca.id = cv.origin_campaign_id where cv.id = $1`, [conversationId]);
     if (!c || !c.ai_enabled || c.handled_by === "human" || !c.phone || !c.whatsapp_connection_id) return { skipped: "ia inativa" };

@@ -239,6 +239,9 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Responder cliente sem telefone visível (@lid) — ✅ (07/12/2026, aguardando atualização do servidor)
+- Vídeo da cliente: ao responder, "O contato não possui número de WhatsApp". O WhatsApp passou a identificar alguns clientes só pelo código interno (…@lid), sem telefone. Na conexão por QR Code a resposta (vendedor, IA, mensagens automáticas e arquivos) agora vai para esse código.
+
 ## QR Codes abandonados — ✅ (07/12/2026, aguardando atualização do servidor)
 - Diagnóstico real mostrou sessões só renovando o QR (nunca lidas). Agora fechar a janela sem ler apaga a sessão no servidor de conexão (conexão nova é removida e não ocupa o limite); QR não lido há 15 min é encerrado pela fila.
 

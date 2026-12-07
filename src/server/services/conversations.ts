@@ -111,7 +111,8 @@ async function prepareSend(db: Db, ctx: AuthContext, id: string) {
   const c = await loadConv(db, ctx, id);
   if (!c.whatsapp_connection_id) throw invalid("Esta conversa não está ligada a um número de WhatsApp.");
   const info = await db.one<{ phone: string | null; consent_status: string; conn_status: string; provider: string }>(
-    `select coalesce(ct.whatsapp_e164, ct.phone_e164) as phone, ct.consent_status, w.status as conn_status, w.provider
+    // sem telefone: na conexão por QR Code o WhatsApp pode identificar o cliente só pelo código interno (@lid) — a resposta vai para ele
+    `select coalesce(ct.whatsapp_e164, ct.phone_e164, case when w.provider = 'evolution' and ct.wa_user_id like '%@lid' then ct.wa_user_id end) as phone, ct.consent_status, w.status as conn_status, w.provider
        from contacts ct, whatsapp_connections w where ct.id = $1 and w.id = $2`, [c.contact_id, c.whatsapp_connection_id]);
   if (!info.phone) throw invalid("O contato não possui número de WhatsApp.");
   if (info.conn_status !== "connected") throw new AppError("INTEGRATION", "O número de WhatsApp desta conversa está desconectado. Reconecte em WhatsApp Comercial.");
