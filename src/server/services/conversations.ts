@@ -237,12 +237,55 @@ export async function transferConversation(ctx: AuthContext, id: string, toUserI
       const ok = await db.maybeOne(`select 1 from company_memberships where company_id = $1 and user_id = $2 and is_active`, [companyId, toUserId]);
       if (!ok) throw invalid("Vendedor inválido.");
     } else if (!isCompanyAdmin(ctx)) throw forbidden("Somente o administrador pode deixar a conversa sem responsável.");
-    await db.exec(`update conversations set assigned_user_id = $2 where id = $1`, [id, toUserId]);
-    // o contato acompanha a conversa: o novo vendedor passa a vê-lo também em Contatos e CRM
-    await db.exec(`update contacts set owner_user_id = $2 where id = $1`, [c.contact_id, toUserId]);
-    await db.exec(`update opportunities set owner_user_id = $2 where contact_id = $1 and status = 'open'`, [c.contact_id, toUserId]);
-    await recordEvent(db, ctx, companyId, "conversation.transferred", { contactId: c.contact_id, entityType: "conversation", entityId: id }, { to: toUserId });
-    if (toUserId && toUserId !== c.assigned_user_id) await recordAssignment(db, { companyId, conversationId: id, contactId: c.contact_id, userId: toUserId, reason: "transfer", by: ctx.user.id });
+    await applyTransfer(db, ctx, companyId, { id, contact_id: c.contact_id, assigned_user_id: c.assigned_user_id }, toUserId);
+  });
+}
+
+async function applyTransfer(db: Db, ctx: AuthContext, companyId: string, c: { id: string; contact_id: string; assigned_user_id: string | null }, toUserId: string | null, preview?: string | null) {
+  await db.exec(`update conversations set assigned_user_id = $2 where id = $1`, [c.id, toUserId]);
+  // o contato acompanha a conversa: o novo vendedor passa a vê-lo também em Contatos e CRM
+  await db.exec(`update contacts set owner_user_id = $2 where id = $1`, [c.contact_id, toUserId]);
+  await db.exec(`update opportunities set owner_user_id = $2 where contact_id = $1 and status = 'open'`, [c.contact_id, toUserId]);
+  await recordEvent(db, ctx, companyId, "conversation.transferred", { contactId: c.contact_id, entityType: "conversation", entityId: c.id }, { to: toUserId });
+  if (toUserId && toUserId !== c.assigned_user_id) await recordAssignment(db, { companyId, conversationId: c.id, contactId: c.contact_id, userId: toUserId, reason: "transfer", by: ctx.user.id, preview });
+}
+
+const redistributeSchema = z.object({
+  fromUserId: uuid,
+  to: z.union([z.literal("rodizio"), uuid]),
+  scope: z.enum(["pendentes", "abertas"]).default("abertas"),
+});
+
+/**
+ * Administrador: passa as conversas de um vendedor para outro vendedor ou em rodízio entre os demais vendedores ativos
+ * (quem tem menos conversas abertas recebe primeiro). "pendentes" = só as que aguardam resposta (última mensagem do cliente).
+ */
+export async function redistributeConversations(ctx: AuthContext, raw: z.input<typeof redistributeSchema>) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  if (!isCompanyAdmin(ctx)) throw forbidden("Somente o administrador da empresa redistribui conversas.");
+  const i = parse(redistributeSchema, raw);
+  if (i.to === i.fromUserId) throw invalid("Escolha um vendedor diferente do atual.");
+  return withScope(scopeOf(ctx), async (db) => {
+    const targets = (await db.query<{ user_id: string; load: number }>(
+      `select cm.user_id, (select count(*)::int from conversations c where c.company_id = $1 and c.assigned_user_id = cm.user_id and c.status <> 'closed' and c.archived_at is null) as load
+         from company_memberships cm join users u on u.id = cm.user_id and u.is_active
+        where cm.company_id = $1 and cm.is_active and cm.user_id <> $2 and ($3::uuid is null and cm.role = 'seller' or cm.user_id = $3::uuid)
+        order by 2, cm.created_at`, [companyId, i.fromUserId, i.to === "rodizio" ? null : i.to]));
+    if (!targets.length) throw invalid(i.to === "rodizio" ? "Não há outros vendedores ativos para receber as conversas." : "Vendedor de destino inválido ou desativado.");
+    const convs = await db.query<{ id: string; contact_id: string; assigned_user_id: string; preview: string | null }>(
+      `select cv.id, cv.contact_id, cv.assigned_user_id, cv.last_message_preview as preview from conversations cv
+        where cv.company_id = $1 and cv.assigned_user_id = $2 and cv.status <> 'closed' and cv.archived_at is null
+          ${i.scope === "pendentes" ? "and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound'" : ""}
+        order by cv.last_message_at desc nulls last`, [companyId, i.fromUserId]);
+    // rodízio equilibrado: cada conversa vai para quem está com menos conversas abertas no momento
+    const load = new Map(targets.map((t) => [t.user_id, t.load]));
+    for (const c of convs) {
+      const to = [...load.entries()].sort((a, b) => a[1] - b[1])[0][0];
+      await applyTransfer(db, ctx, companyId, c, to, c.preview);
+      load.set(to, load.get(to)! + 1);
+    }
+    return { moved: convs.length, targets: targets.length };
   });
 }
 

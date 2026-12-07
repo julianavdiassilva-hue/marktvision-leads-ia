@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { Client } from "pg";
 import { closePool } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
-import { assumeConversation, getConversation, listConversations, sendMessage, transferConversation } from "@/server/services/conversations";
+import { assumeConversation, getConversation, listConversations, redistributeConversations, sendMessage, transferConversation } from "@/server/services/conversations";
 import { listAssignments, noticesSince } from "@/server/services/assignments";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import type { AuthContext } from "@/server/auth/core";
@@ -88,5 +88,28 @@ describe("Avisos de leads e painel do administrador", () => {
     expect(all.some((r) => !r.answered_at)).toBe(true);
     expect((await listAssignments(gestor, { ...period, sellerId: v1.user.id })).every((r) => r.seller_name === "Ana Avisos")).toBe(true);
     expect((await listAssignments(v1, { ...period, sellerId: v2.user.id })).every((r) => r.seller_name === "Ana Avisos")).toBe(true);
+  });
+
+  it("administrador redistribui as conversas de um vendedor (para outro ou em rodízio)", async () => {
+    await inbound("5591922220011", "Lote Um", "Quero saber o preço");
+    await inbound("5591922220012", "Lote Dois", "Tem vaga?");
+    for (const c of (await listConversations(gestor, { filter: "all" })).filter((x) => x.contact_name?.startsWith("Lote")))
+      if (c.assigned_user_id !== v1.user.id) await transferConversation(gestor, c.id, v1.user.id);
+    const mineBefore = (await listConversations(v1)).length;
+    await expect(redistributeConversations(v1, { fromUserId: v1.user.id, to: "rodizio" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(redistributeConversations(gestor, { fromUserId: v1.user.id, to: v1.user.id })).rejects.toMatchObject({ code: "VALIDATION" });
+    // só as aguardando resposta: as respondidas ficam com a Ana
+    const answered = (await listConversations(v1)).find((c) => c.contact_name === "Lote Um")!;
+    await sendMessage(v1, answered.id, "Olá! Já te respondo.");
+    const r1 = await redistributeConversations(gestor, { fromUserId: v1.user.id, to: "rodizio", scope: "pendentes" });
+    expect(r1.moved).toBe(mineBefore - 1);
+    expect((await listConversations(v1)).map((c) => c.contact_name)).toEqual(["Lote Um"]);
+    expect((await listConversations(v2)).some((c) => c.contact_name === "Lote Dois")).toBe(true);
+    // todas para um vendedor específico; contato acompanha
+    const r2 = await redistributeConversations(gestor, { fromUserId: v2.user.id, to: v1.user.id });
+    expect(r2.moved).toBeGreaterThan(0);
+    expect(await listConversations(v2)).toEqual([]);
+    const lote2 = (await listConversations(v1)).find((c) => c.contact_name === "Lote Dois")!;
+    expect((await getConversation(v1, lote2.id)).conv.assigned_user_id).toBe(v1.user.id);
   });
 });

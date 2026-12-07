@@ -2,6 +2,7 @@ import { requireModulePage } from "@/server/auth/next";
 import { hasFeature, isCompanyAdmin } from "@/server/guards";
 import { getConversation, listConversations, listQuickReplies, pendingDistribution, type ConvFilter } from "@/server/services/conversations";
 import { PendingBanner } from "@/components/conversations/pending-banner";
+import { RedistributePanel } from "@/components/conversations/redistribute";
 import { teamOptions } from "@/server/services/contacts";
 import { listTags } from "@/server/services/tags";
 import { Inbox } from "@/components/conversations/inbox";
@@ -21,6 +22,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
     <>
       <AutoRefresh seconds={5} />
       {pend && <PendingBanner unassigned={pend.unassigned} sellers={pend.sellers} />}
+      {isCompanyAdmin(ctx) && sp.v && team.some((t) => t.id === sp.v) && <RedistributePanel from={team.find((t) => t.id === sp.v)!} team={team} />}
       <Inbox list={list} detail={detail} filter={filter} team={team} tags={tags} quickReplies={quickReplies}
         perms={{ isAdmin: isCompanyAdmin(ctx), isSeller: ctx.role === "seller", canAi: hasFeature(ctx, "ai_chatbot"), canAiMessages: hasFeature(ctx, "ai_messages"),
           canCrm: hasFeature(ctx, "crm"), canTags: hasFeature(ctx, "tags") }} />

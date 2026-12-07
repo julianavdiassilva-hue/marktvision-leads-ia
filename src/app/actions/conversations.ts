@@ -2,7 +2,7 @@
 import { runAction } from "@/server/action";
 import {
   assumeConversation, createOpportunityFromConversation, deleteQuickReply, saveContactNotes, saveQuickReply, sendFile, sendMessage,
-  setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation, distributePendingNow,
+  setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation, distributePendingNow, redistributeConversations,
 } from "@/server/services/conversations";
 
 export async function sendMessageAction(id: string, body: string) { return runAction(async (ctx) => { await sendMessage(ctx, id, body); }); }
@@ -25,5 +25,11 @@ export async function distributePendingAction() {
   return runAction(async (ctx) => {
     const n = await distributePendingNow(ctx);
     return { message: n ? `${n} conversa(s) distribuída(s) entre os vendedores.` : "Nenhuma conversa pôde ser distribuída: verifique se há vendedores ativos." };
+  });
+}
+export async function redistributeAction(fromUserId: string, to: string, scope: "pendentes" | "abertas") {
+  return runAction(async (ctx) => {
+    const r = await redistributeConversations(ctx, { fromUserId, to, scope });
+    return { message: r.moved ? `${r.moved} conversa(s) redistribuída(s)${to === "rodizio" ? ` entre ${r.targets} vendedor(es)` : ""}.` : "Nenhuma conversa para redistribuir com essa escolha." };
   });
 }

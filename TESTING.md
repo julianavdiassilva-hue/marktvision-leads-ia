@@ -147,3 +147,6 @@ Embedded Signup e envio/recebimento reais dependem do app da Marktvision aprovad
 
 ## Pendentes de validação real (dependem de credenciais)
 Google Places API, Meta WhatsApp Cloud API, provedores de IA (Gemini/Groq/Ollama/Anthropic) — Fases 03, 05 e 08. Leitura real do QR Code (Evolution) e scripts .bat no Windows.
+
+## Redistribuição — Integração (1) ✅ (total 193/193) · E2E ✅ (69/69)
+Vendedor não redistribui; mesmo vendedor recusado; só pendentes (respondida fica); todas para um vendedor específico; contato acompanha.

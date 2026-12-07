@@ -753,6 +753,9 @@ async function main() {
       await adm.goto(`${BASE}/conversas`);
       await adm.selectOption("select[aria-label='Filtrar por vendedor']", { label: receiver === rui ? "Rui Vendas" : "Sara Vendas" });
       await adm.getByRole("button", { name: /Lead Aviso E2E/ }).waitFor();
+      // redistribuição em lote: aparece ao filtrar um vendedor
+      await adm.getByTestId("redistribuir").getByText(/Redistribuir conversas de/).waitFor();
+      await adm.screenshot({ path: `${SHOTS}/32-redistribuir.png` });
       for (const pg of [adm, rui, sara]) await pg.close();
     });
 

@@ -239,6 +239,9 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Redistribuir leads de um vendedor — ✅ (07/12/2026, aguardando atualização do servidor)
+- Conversas → filtrar um vendedor → painel "Redistribuir conversas de …": todas as abertas ou só as aguardando resposta; para um vendedor escolhido ou em rodízio equilibrado entre os outros vendedores ativos. Contato e negociações abertas acompanham; o vendedor que recebe é avisado. Somente administrador.
+
 ## Responder cliente sem telefone visível (@lid) — ✅ (07/12/2026, aguardando atualização do servidor)
 - Vídeo da cliente: ao responder, "O contato não possui número de WhatsApp". O WhatsApp passou a identificar alguns clientes só pelo código interno (…@lid), sem telefone. Na conexão por QR Code a resposta (vendedor, IA, mensagens automáticas e arquivos) agora vai para esse código.
 
