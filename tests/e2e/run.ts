@@ -636,7 +636,8 @@ async function main() {
     });
     await step("relatório de vendas com exportação CSV, Excel e PDF", async () => {
       await page.goto(`${BASE}/relatorios?tipo=vendas`);
-      await page.getByRole("cell", { name: "R$ 2.400,00" }).waitFor();
+      await page.getByTestId("report-table").getByRole("cell", { name: "R$ 2.400,00" }).first().waitFor();
+      await page.getByTestId("report-totals").getByText("R$ 2.400,00").waitFor();
       await page.screenshot({ path: `${SHOTS}/23-relatorios.png`, fullPage: true });
       const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "CSV" }).click()]);
       const text = readFileSync((await csv.path())!, "utf8");
@@ -647,14 +648,40 @@ async function main() {
       await print.addInitScript(() => { window.print = () => {}; });
       await print.context().addCookies(await page.context().cookies());
       await print.goto(`${BASE}/imprimir/relatorio?tipo=vendas`);
-      await print.getByRole("cell", { name: "R$ 2.400,00" }).waitFor();
+      await print.getByRole("cell", { name: "R$ 2.400,00" }).first().waitFor();
       await print.close();
+    });
+    await step("relatórios detalhados: leads por dia, mensagens, quem respondeu, agrupamento e períodos rápidos", async () => {
+      await page.goto(`${BASE}/relatorios`);
+      await page.getByRole("link", { name: "Leads por dia" }).click();
+      await page.waitForURL(/tipo=leads/);
+      await page.getByTestId("report-tiles").getByText("Leads que chegaram").waitFor();
+      await page.getByTestId("report-totals").getByText("Total").waitFor();
+      await page.getByRole("link", { name: "Últimos 7 dias" }).click();
+      await page.waitForURL(/periodo=7d/);
+      assert(await page.getByTestId("report-table").locator("tbody tr").count() === 7, "últimos 7 dias deveria ter 7 linhas por dia");
+      await page.selectOption("#agrupar", "semana");
+      await page.getByRole("button", { name: "Aplicar" }).click();
+      await page.waitForURL(/agrupar=semana/);
+      await page.getByText(/· por semana/).first().waitFor();
+      await page.getByRole("link", { name: "Mensagens" }).click();
+      await page.waitForURL(/tipo=mensagens/);
+      await page.getByRole("columnheader", { name: "Recebidas de clientes do disparo" }).waitFor();
+      await page.screenshot({ path: `${SHOTS}/23b-relatorio-mensagens.png`, fullPage: true });
+      await page.getByRole("link", { name: "Quem respondeu" }).click();
+      await page.getByRole("heading", { name: "Clientes que responderam ao disparo" }).waitFor();
+      await page.getByRole("link", { name: "Vendedor por dia" }).click();
+      await page.getByRole("columnheader", { name: "Clientes atendidos" }).waitFor();
+      await page.getByRole("link", { name: "Desempenho" }).click();
+      await page.getByRole("columnheader", { name: "Nível de desempenho" }).waitFor();
+      await page.getByRole("link", { name: "Visão geral" }).click();
+      await page.getByRole("cell", { name: "Total de mensagens" }).waitFor();
     });
     await step("vendedor vê apenas os próprios números nos relatórios", async () => {
       await login(page, "rui.ref", "ruisenha12");
       await page.goto(`${BASE}/relatorios?tipo=vendas`);
       await page.getByText("Nenhum dado no período").waitFor();
-      assert(await page.getByRole("link", { name: "Atendimento" }).count() === 0, "vendedor não deveria ver relatório de atendimento");
+      assert(await page.getByRole("link", { name: "Desempenho" }).count() === 0, "vendedor não deveria ver relatório de desempenho");
     });
 
     console.log("Distribuição de leads e avisos");

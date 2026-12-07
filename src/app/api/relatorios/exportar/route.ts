@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { resolveSession, SESSION_COOKIE } from "@/server/auth/core";
-import { buildReport, reportCsv, reportXlsx } from "@/server/services/reports";
-import { periodOf } from "@/server/services/team";
+import { buildReport, reportCsv, reportFiltersOf, reportXlsx } from "@/server/services/reports";
 import { toAppError } from "@/server/errors";
 import { assertFeature } from "@/server/guards";
 
@@ -13,7 +12,7 @@ export async function GET(req: Request) {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   try {
     assertFeature(ctx, "data_export");
-    const r = await buildReport(ctx, sp.tipo ?? "", { ...periodOf(sp), sellerId: sp.vendedor, campaignId: sp.campanha, source: sp.origem });
+    const r = await buildReport(ctx, sp.tipo ?? "", reportFiltersOf(sp));
     const name = `relatorio-${r.type}-${r.period.from}_a_${r.period.to}`;
     if (sp.formato === "xlsx") {
       return new Response(new Uint8Array(await reportXlsx(r)), { headers: {

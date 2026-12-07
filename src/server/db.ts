@@ -1,5 +1,6 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { toAppError } from "./errors";
+import { APP_TZ } from "@/lib/tz";
 
 /**
  * Acesso ao banco. A aplicação conecta com um papel NÃO superusuário
@@ -12,7 +13,7 @@ export function getPool(): Pool {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL não configurada.");
   if (!g.__mvPool || g.__mvPoolUrl !== url) {
-    g.__mvPool = new Pool({ connectionString: url, max: 10, idleTimeoutMillis: 30_000 });
+    g.__mvPool = new Pool({ connectionString: url, max: 10, idleTimeoutMillis: 30_000, options: `-c TimeZone=${APP_TZ}` });
     g.__mvPoolUrl = url;
   }
   return g.__mvPool;

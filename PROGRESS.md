@@ -224,6 +224,21 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Dashboard: funil, vendas por dia e por mês, por vendedor (ranking), por campanha, conversão por origem, metas x realizado, previsão de faturamento, tempo médio de fechamento, motivos de perda, gargalos por etapa | ✅ |
 | Vendedor vê somente as próprias negociações (serviço + RLS); distribuição automática mantida | ✅ |
 
+## Relatórios detalhados — ✅ (07/12/2026, aguardando atualização do servidor)
+| Item | Status |
+|---|---|
+| Períodos rápidos (hoje, ontem, 7 dias, esta semana, 30 dias, este mês, mês passado, este ano) e período personalizado | ✅ |
+| Agrupamento por dia, semana ou mês, com gráfico, números-resumo e linha de total (também no CSV, Excel e PDF) | ✅ |
+| Visão geral do período (leads, disparos, mensagens, atendimento, vendas, ticket médio, conversão) | ✅ |
+| Leads que chegaram por dia: vindos do disparo x mensagem normal, distribuídos, respondidos, sem resposta, tempo da 1ª resposta | ✅ |
+| Disparos por dia: enviados, entregues, lidos, responderam, taxa de resposta, negociações e vendas geradas | ✅ |
+| Lista de quem respondeu ao disparo (campanha, horário do envio e da resposta, tempo até responder, vendedor, etapa no CRM) | ✅ |
+| Mensagens por dia: total geral, pelo disparo/vendedores/IA, recebidas de clientes do disparo x conversas normais, entregues, lidas, falhas | ✅ |
+| Atendimento por vendedor e dia: leads recebidos, clientes atendidos, mensagens, sem resposta, 1ª resposta, negociações, vendas | ✅ |
+| Desempenho com ranking, nota (0–100) e nível (Excelente, Bom, Regular, Precisa melhorar) | ✅ |
+| Funil do CRM por etapa | ✅ |
+| Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

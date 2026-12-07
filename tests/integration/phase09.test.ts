@@ -97,7 +97,9 @@ describe("Fase 09 — Dashboard, metas e relatórios", () => {
     const wb = XLSX.read(await reportXlsx(r), { type: "buffer" });
     const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets["Relatório"], { header: 1 });
     expect(rows[3]).toContain("Valor");
-    const amounts = rows.slice(4).map((x) => x[5]).sort();
+    const amounts = rows.slice(4, -1).map((x) => x[5]).sort();
     expect(amounts).toEqual([1000, 300].sort());
+    // última linha: total somado (número real na planilha)
+    expect(rows.at(-1)).toContain(1300);
   });
 });

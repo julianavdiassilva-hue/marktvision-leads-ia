@@ -84,6 +84,9 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - `crm_activities` (anotação, ligação, tarefa, proposta, movimentação, venda, perda, troca de responsável, retorno) · `crm_saved_filters` (por usuário) · `crm_settings` (automações por empresa) · `notifications` (alertas do sino, `dedupe_key` única por usuário). Todas com `company_id` + RLS `tenant_isolation`.
 - Funil padrão com 8 etapas coloridas; funis existentes: "Aguardando retorno" vazio removido, "Perdido" → "Venda perdida".
 
+## 0014 — Índices dos relatórios
+Índices em `campaign_contacts (company_id, sent_at)` e `(company_id, replied_at)`, `lead_assignments (company_id, created_at)` e `messages (company_id, direction, created_at)`. Sem tabelas novas. A conexão da aplicação passa a usar o fuso `APP_TIMEZONE` (padrão America/Belem) para que "dia" seja o dia local.
+
 ## Triggers
 - `set_updated_at` em tabelas editáveis.
 - `create_default_pipeline` (após inserir empresa): funil com 8 etapas (Novo lead … Venda realizada, Venda perdida — desde a 0013) + `ai_settings`.

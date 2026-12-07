@@ -5,7 +5,7 @@ import { forbidden, invalid, notFound } from "../errors";
 import { assertCompany, assertFeature, hasFeature, isCompanyAdmin, scopeOf } from "../guards";
 import { optionalText, parse, requiredText, uuid } from "../validation";
 import { crmAutomation, dealsSql, loadOpportunity, logActivity, resolvePipeline, type DealRow } from "./crm";
-import { listGoals, sellerIndicators, type Period } from "./team";
+import { listGoals, periodOf, sellerIndicators, type Period } from "./team";
 import type { CrmFilters } from "@/lib/crm";
 
 const guard = (ctx: AuthContext) => { const companyId = assertCompany(ctx); assertFeature(ctx, "crm"); return companyId; };
@@ -157,11 +157,7 @@ export async function crmAgenda(ctx: AuthContext, f: CrmFilters, days = 14) {
 }
 
 // ---------------------------------------------------------------- dashboard gerencial
-const periodOfFilters = (f: CrmFilters): Period => {
-  const now = new Date();
-  const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-  return { from: f.de && /^\d{4}-\d{2}-\d{2}$/.test(f.de) ? f.de : first, to: f.ate && /^\d{4}-\d{2}-\d{2}$/.test(f.ate) ? f.ate : now.toISOString().slice(0, 10) };
-};
+const periodOfFilters = (f: CrmFilters): Period => periodOf({ de: f.de, ate: f.ate });
 export async function crmDashboard(ctx: AuthContext, f: CrmFilters) {
   const companyId = guard(ctx);
   const period = periodOfFilters(f);

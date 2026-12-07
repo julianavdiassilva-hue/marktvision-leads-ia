@@ -6,13 +6,27 @@ import { assertCompany, assertFeature, isCompanyAdmin, scopeOf } from "../guards
 import { recordEvent } from "../events";
 import { parse, uuid } from "../validation";
 import { resolveSelection, type ContactFilters } from "./contacts";
+import { addDays, localDate } from "@/lib/tz";
 
 export type Period = { from: string; to: string };
-export function periodOf(sp: { de?: string; ate?: string }): Period {
-  const now = new Date();
-  const from = sp.de && /^\d{4}-\d{2}-\d{2}$/.test(sp.de) ? sp.de : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-  const to = sp.ate && /^\d{4}-\d{2}-\d{2}$/.test(sp.ate) ? sp.ate : now.toISOString().slice(0, 10);
-  return { from, to };
+/** Período a partir da URL: atalhos (periodo=hoje|ontem|7d|30d|semana|mes|mes_passado|ano) ou datas de/ate, sempre no horário local. */
+export function periodOf(sp: { de?: string; ate?: string; periodo?: string }): Period {
+  const today = localDate();
+  const ok = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const month = today.slice(0, 8) + "01";
+  switch (sp.periodo) {
+    case "hoje": return { from: today, to: today };
+    case "ontem": { const y = addDays(today, -1); return { from: y, to: y }; }
+    case "7d": return { from: addDays(today, -6), to: today };
+    case "30d": return { from: addDays(today, -29), to: today };
+    case "semana": { const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; return { from: addDays(today, -dow), to: today }; }
+    case "mes": return { from: month, to: today };
+    case "mes_passado": { const last = addDays(month, -1); return { from: last.slice(0, 8) + "01", to: last }; }
+    case "ano": return { from: today.slice(0, 5) + "01-01", to: today };
+  }
+  const from = ok(sp.de) ? sp.de! : month;
+  const to = ok(sp.ate) ? sp.ate! : today;
+  return from <= to ? { from, to } : { from: to, to: from };
 }
 
 export type SellerIndicator = {
