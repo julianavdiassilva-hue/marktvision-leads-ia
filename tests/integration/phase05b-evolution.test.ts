@@ -162,4 +162,13 @@ describe("Conexão por QR Code (Evolution API)", () => {
     expect(calls.map((c) => c.method + " " + c.path)).toEqual([`DELETE /instance/delete/${instance}`]);
     expect(await listConnections(gestor)).toEqual([]);
   });
+
+  it("número de atendimento nasce sem disparos; números de disparo entram no rodízio", async () => {
+    const att = await startQrConnection(gestor, "WhatsApp Atendimento", undefined, "attendance");
+    const d1 = await startQrConnection(gestor, "Disparo 1", undefined, "dispatch");
+    const rows = await owner((db) => db.query(`select id, settings from whatsapp_connections where id = any($1::uuid[])`, [[att.id, d1.id]]));
+    const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r.settings]));
+    expect(byId[att.id]).toMatchObject({ campaigns: false });
+    expect(byId[d1.id]).toMatchObject({ campaigns: true });
+  });
 });

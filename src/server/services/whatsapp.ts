@@ -328,7 +328,11 @@ const appBaseUrl = () => (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL
 export const hashSecret = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** Passo 1: cria a sessão da empresa e devolve o QR Code. */
-export async function startQrConnection(ctx: AuthContext, displayName: string, reuseId?: string) {
+/**
+ * Passo 1 (QR Code). `purpose`: "attendance" = número principal, só atende (nunca dispara);
+ * "dispatch" = chip de disparo (usado no rodízio das campanhas). Sem indicação: atende e dispara.
+ */
+export async function startQrConnection(ctx: AuthContext, displayName: string, reuseId?: string, purpose?: "attendance" | "dispatch") {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "whatsapp");
   assertCompanyAdmin(ctx);
@@ -356,7 +360,7 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
        values ($1,$2,'evolution','qr',$3,$4,$5,'pending',$6,$7)
        on conflict (id) do update set display_name = excluded.display_name, instance_name = excluded.instance_name,
          webhook_secret_hash = excluded.webhook_secret_hash, status = 'pending', last_error = null`,
-      [id, companyId, name, instance, hashSecret(secret), { per_minute: 10 }, ctx.user.id]);
+      [id, companyId, name, instance, hashSecret(secret), { per_minute: 10, campaigns: purpose !== "attendance" }, ctx.user.id]);
     let qr;
     try { qr = await evolutionApi.createInstance(instance, `${base}/api/webhooks/evolution`, secret); } catch (e) { throw providerError(e); }
     await audit(db, ctx, "whatsapp.qr_start", { type: "whatsapp_connection", id }, { instance });

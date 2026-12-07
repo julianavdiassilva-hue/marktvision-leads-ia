@@ -242,6 +242,7 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 ## Campanha: escolha dos números e delay mais claros — ✅ (07/12/2026, aguardando atualização do servidor)
 - Etapa 5 da campanha refeita: todos os números aparecem com caixa de marcar (até 5); a ordem marcada (1º, 2º, 3º) é a ordem do rodízio, com resumo "A → B → C → A…". Antes o rodízio só aparecia depois de escolher o número principal.
 - "Tempo entre uma mensagem e outra": botões 10 s, 20 s, 30 s, 45 s, 1 min, 90 s, 2 min; ou variar entre mínimo e máximo (atalhos Mais seguro/Moderado/Rápido).
+- WhatsApp Comercial com dois botões: "Conectar número de atendimento" (nasce sem disparos) e "Conectar número de disparo" (chips do rodízio, nome automático Disparo 1, 2, 3…), com contador e aviso do limite de números do plano.
 - WhatsApp Comercial: opção por número "Usar este número nos disparos". Desmarcada = "Só atendimento": o número não aparece para disparo, o servidor recusa salvar campanha com ele e a fila nunca envia por ele (`whatsapp_connections.settings.campaigns = false`).
 
 ## Mídias nas conversas (imagem, áudio, vídeo, documento) — ✅ (07/12/2026, aguardando atualização do servidor)

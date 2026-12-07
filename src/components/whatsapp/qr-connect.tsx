@@ -7,10 +7,14 @@ import { Modal } from "@/components/forms";
 import { pollQrAction, startQrAction } from "@/app/actions/whatsapp";
 import type { QrResult } from "@/server/integrations/whatsapp/evolution";
 
-export function QrConnect({ ready, reuse, label = "Conectar WhatsApp" }: { ready: boolean; reuse?: { id: string; name: string }; label?: string }) {
+export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, defaultName, description }: {
+  ready: boolean; reuse?: { id: string; name: string }; label?: string;
+  /** attendance = número principal (só atende); dispatch = chip de disparo das campanhas */
+  purpose?: "attendance" | "dispatch"; defaultName?: string; description?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(reuse?.name ?? "WhatsApp Comercial");
+  const [name, setName] = useState(reuse?.name ?? defaultName ?? "WhatsApp Comercial");
   const [id, setId] = useState<string | null>(null);
   const [qr, setQr] = useState<QrResult | null>(null);
   const [phone, setPhone] = useState("");
@@ -32,7 +36,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp" }: { ready
   };
   const generate = async () => {
     setError(null); setBusy(true); setConnected(false);
-    const r = await startQrAction(name, reuse?.id);
+    const r = await startQrAction(name, reuse?.id, purpose);
     setBusy(false);
     if (!r.ok) return setError(r.error);
     const d = r.data as { id: string; qr: QrResult };
@@ -51,13 +55,13 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp" }: { ready
 
   return (
     <>
-      <button type="button" disabled={!ready} onClick={() => { setOpen(true); setError(null); }}
+      <button type="button" disabled={!ready} onClick={() => { setOpen(true); setError(null); if (!reuse && defaultName) setName(defaultName); }}
         className={reuse ? "btn btn-primary btn-sm" : "flex w-full items-start gap-4 rounded-2xl border-2 border-brand bg-brand-50 p-5 text-left transition hover:bg-brand-light disabled:cursor-not-allowed disabled:opacity-50"}>
         {reuse ? <><QrCode className="h-4 w-4" />{label}</> : (
           <>
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand text-white"><QrCode className="h-6 w-6" /></span>
             <span><span className="block text-[18px] font-bold text-brand-dark">{label}</span>
-              <span className="mt-1 block text-[15px] text-muted">Escaneie o QR Code com o celular — funciona com WhatsApp pessoal ou WhatsApp Business. Você continua usando o WhatsApp normalmente no celular.</span></span>
+              <span className="mt-1 block text-[15px] text-muted">{description ?? "Escaneie o QR Code com o celular — funciona com WhatsApp pessoal ou WhatsApp Business. Você continua usando o WhatsApp normalmente no celular."}</span></span>
           </>
         )}
       </button>
@@ -66,7 +70,9 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp" }: { ready
           <div className="py-6 text-center">
             <CheckCircle2 className="mx-auto h-14 w-14 text-brand" />
             <p className="mt-3 text-[20px] font-bold">WhatsApp conectado!</p>
-            <p className="mt-1 text-[15px] text-muted">As conversas novas aparecerão automaticamente no sistema. O número já pode ser usado nas campanhas.</p>
+            <p className="mt-1 text-[15px] text-muted">{purpose === "attendance" ? "As conversas novas aparecerão automaticamente no sistema. Este número só atende: não faz disparos."
+              : purpose === "dispatch" ? "Número de disparo pronto: marque-o na etapa “WhatsApp” da campanha. As respostas chegam em Conversas."
+              : "As conversas novas aparecerão automaticamente no sistema. O número já pode ser usado nas campanhas."}</p>
             <button className="btn btn-primary mt-5" onClick={() => { setOpen(false); setConnected(false); setId(null); }}>Concluir</button>
           </div>
         ) : !id ? (

@@ -40,9 +40,9 @@ export async function setCampaignUseAction(id: string, enabled: boolean) {
   });
 }
 
-export async function startQrAction(displayName: string, reuseId?: string) {
+export async function startQrAction(displayName: string, reuseId?: string, purpose?: "attendance" | "dispatch") {
   const { startQrConnection } = await import("@/server/services/whatsapp");
-  return runAction(async (ctx) => ({ data: await startQrConnection(ctx, displayName, reuseId) }));
+  return runAction(async (ctx) => ({ data: await startQrConnection(ctx, displayName, reuseId, purpose === "attendance" || purpose === "dispatch" ? purpose : undefined) }));
 }
 export async function pollQrAction(id: string, phone?: string) {
   const { pollQrConnection } = await import("@/server/services/whatsapp");

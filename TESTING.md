@@ -115,7 +115,7 @@ Períodos rápidos no horário local · leads do disparo x espontâneos, respond
 Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automaticamente. E2E: baixa CSV ("Nome;Telefone") e Excel (abas Contatos e Instruções), envia o próprio modelo e as 2 colunas são associadas sem ajuste; prévia com 2 contatos novos.
 
 ## Números só para atendimento e delay fixo — Integração (1) ✅ (total 184/184) · E2E atualizado ✅ (69/69)
-Número reservado recusado como principal e como extra; campanha só com B e C e delay fixo de 10 s salva. E2E: marcar 2 números, resumo do rodízio, botão "20 segundos" e atalho "Mais seguro".
+Conexão de atendimento nasce com `campaigns=false` e de disparo com `true` (Evolution de teste); número reservado recusado como principal e como extra; campanha só com B e C e delay fixo de 10 s salva. E2E: marcar 2 números, resumo do rodízio, botão "20 segundos" e atalho "Mais seguro".
 
 ## Mídias nas conversas — Integração (3) ✅ (total 183/183) · E2E trocar senha (1) ✅ (total 69/69)
 Imagem e áudio recebidos pela Evolution entram na fila sem miniatura/contexto · download guarda o arquivo e a conversa passa de "pendente" para "pronta" · outra empresa e vendedor sem a conversa não acessam · mídia expirada fica "indisponível" · documento ainda não baixado é baixado ao abrir · arquivo enviado pela plataforma fica guardado. O servidor Evolution é substituído por um servidor de teste (fetch) que devolve o arquivo. E2E: admin troca a senha de uma usuária pela lista (senha curta recusada), senha antiga deixa de valer e a nova entra; admin da empresa vê "Trocar minha senha" na própria linha.

@@ -467,9 +467,10 @@ async function main() {
       await page.waitForTimeout(600);
       await login(page, "paula.ref", "paulasenha1");
       await page.goto(`${BASE}/whatsapp`);
-      await page.getByRole("button", { name: /^Conectar WhatsApp Escaneie o QR Code/ }).waitFor();
+      await page.getByRole("button", { name: /^Conectar número de atendimento/ }).waitFor();
       await page.getByText(/servidor de conexão \(Evolution API\) precisa ser publicado/).waitFor();
-      assert(await page.getByRole("button", { name: /^Conectar WhatsApp Escaneie o QR Code/ }).isDisabled(), "botão de QR ativo sem servidor configurado");
+      assert(await page.getByRole("button", { name: /^Conectar número de atendimento/ }).isDisabled(), "botão de QR ativo sem servidor configurado");
+      assert(await page.getByRole("button", { name: /^Conectar número de disparo/ }).isDisabled(), "botão de disparo ativo sem servidor configurado");
       await page.getByText(/funciona com números pessoais e WhatsApp Business/).waitFor();
       await page.getByText("Integração oficial da Meta (alternativa para o futuro)").click();
       await page.getByRole("button", { name: /Conectar WhatsApp Business do celular/ }).waitFor();

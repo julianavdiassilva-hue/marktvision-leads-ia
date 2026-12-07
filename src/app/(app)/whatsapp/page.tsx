@@ -1,6 +1,9 @@
 import { requireModulePage } from "@/server/auth/next";
 import { isCompanyAdmin } from "@/server/guards";
 import { connectionMembers, embeddedSignupConfig, listConnections, qrConfig, webhookInfo } from "@/server/services/whatsapp";
+import { companyLimits } from "@/server/permissions";
+import { withScope } from "@/server/db";
+import { scopeOf } from "@/server/guards";
 import { evolutionConfig } from "@/server/integrations/whatsapp/evolution";
 import { QrConnect } from "@/components/whatsapp/qr-connect";
 import { teamOptions } from "@/server/services/contacts";
@@ -16,17 +19,33 @@ export default async function WhatsAppPage() {
   const cfg = embeddedSignupConfig();
   const hook = webhookInfo();
   const qr = qrConfig();
+  const limit = (await withScope(scopeOf(ctx), (db) => companyLimits(db, ctx.company!.id))).max_whatsapp_connections;
+  const dispatchCount = rows.filter((r) => r.provider === "evolution" && r.settings?.campaigns !== false && r.connection_mode === "qr").length;
+  const full = limit != null && rows.length >= limit;
   return (
     <>
       <PageHeader title="WhatsApp Comercial" description="Conecte os números da sua empresa. Cada número fica disponível automaticamente em campanhas, conversas, chatbot, CRM e relatórios." />
-      <Panel title="Conectar WhatsApp" description="Conecte o número da sua empresa em menos de um minuto, escaneando um QR Code com o celular." className="mb-6">
+      <Panel title="Conectar WhatsApp" description="Cada número é conectado escaneando um QR Code com o celular dele (menos de um minuto). Conecte o número de atendimento e, separadamente, os números que vão fazer os disparos." className="mb-6">
         {!qr.ready && (
           <div className="mb-4"><Alert tone="amber">
             A conexão por QR Code ainda não está ativa nesta instalação: o servidor de conexão (Evolution API) precisa ser publicado e configurado (EVOLUTION_API_URL, EVOLUTION_API_KEY e APP_URL).
             {ctx.user.isPlatformAdmin && " Veja o passo a passo em INTEGRATIONS.md."}
           </Alert></div>
         )}
-        <QrConnect ready={qr.ready} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div>
+            <p className="mb-2 text-[15px] font-bold">1. Número principal (atendimento)</p>
+            <QrConnect ready={qr.ready && !full} purpose="attendance" label="Conectar número de atendimento" defaultName="WhatsApp Atendimento"
+              description="O número oficial da empresa: recebe e responde os clientes. Não faz disparos — fica protegido contra bloqueio." />
+          </div>
+          <div>
+            <p className="mb-2 text-[15px] font-bold">2. Números de disparo <span className="font-normal text-muted">({dispatchCount} conectado{dispatchCount === 1 ? "" : "s"})</span></p>
+            <QrConnect ready={qr.ready && !full} purpose="dispatch" label="Conectar número de disparo" defaultName={`Disparo ${dispatchCount + 1}`}
+              description="Chips usados para enviar as campanhas em rodízio (uma mensagem por número, alternando). Conecte um de cada vez — recomendado 3." />
+          </div>
+        </div>
+        {full && <p className="mt-3 text-[14px] font-medium text-warning">Limite de {limit} número(s) de WhatsApp do plano atingido.{ctx.user.isPlatformAdmin ? " Aumente em Empresas → limites." : " Peça ao administrador da plataforma para aumentar."}</p>}
+        {limit != null && !full && <p className="mt-3 text-[13.5px] text-muted">Seu plano permite até {limit} número(s) de WhatsApp ({rows.length} em uso).</p>}
         <p className="mt-3 text-[13.5px] text-muted">
           Conexão não oficial (WhatsApp Web): funciona com números pessoais e WhatsApp Business. Para reduzir o risco de bloqueio do número pelo WhatsApp, os envios de campanhas são espaçados automaticamente — envie apenas para contatos que autorizaram receber mensagens.
         </p>
