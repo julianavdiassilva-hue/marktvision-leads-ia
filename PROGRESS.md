@@ -195,6 +195,17 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Aviso na tela do vendedor quando um lead chega para ele (cliente + mensagem, abre a conversa) | ✅ |
 | Aviso ao administrador a cada distribuição, com som (liberado pelo navegador após o primeiro clique na página) | ✅ |
 
+## Disparos com vários números em rodízio — ✅ (07/12/2026, aguardando atualização do servidor)
+| Item | Status |
+|---|---|
+| Campanha com número principal + até 4 números extras (QR Code) em rodízio: 1ª mensagem do A, 2ª do B, 3ª do C… | ✅ |
+| Intervalo entre mensagens POR NÚMERO configurável (Mais seguro 45–90 s, Moderado 20–40 s, Rápido 8–15 s ou personalizado 3–600 s), com estimativa de mensagens por hora | ✅ |
+| Contato que já conversa com um dos números recebe pelo mesmo número | ✅ |
+| Número desconectado é pulado; a campanha só pausa se todos caírem | ✅ |
+| Respostas em qualquer número entram na Central de Conversas, contam na campanha e são distribuídas ao vendedor | ✅ |
+| Resultados por número na página da campanha (enviadas, responderam, falhas) | ✅ |
+| Campanhas com modelo da API oficial da Meta continuam com um único número | ✅ |
+
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)
 | Item | Status |
 |---|---|

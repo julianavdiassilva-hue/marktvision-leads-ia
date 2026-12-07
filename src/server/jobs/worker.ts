@@ -13,6 +13,7 @@ import { metaOnboarding } from "../integrations/whatsapp/meta";
 import { processWhatsAppWebhook } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
+import { dispatchSettings } from "@/lib/dispatch";
 import { aiReplyJob } from "../services/ai-agent";
 
 type Job = { id: number; company_id: string | null; type: string; payload: Record<string, unknown>; attempts: number; max_attempts: number };
@@ -30,8 +31,14 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       template_id: string | null; settings: { templateParams?: string[] }; company_name: string }>(
       `select c.*, co.name as company_name from campaigns c join companies co on co.id = c.company_id where c.id = $1`, [campaignId]);
     if (!c || c.status !== "running" || !c.whatsapp_connection_id) return null;
-    const conn = await db.maybeOne<{ status: string; settings: { per_minute?: number }; provider: string }>(`select status, settings, provider from whatsapp_connections where id = $1`, [c.whatsapp_connection_id]);
-    if (conn?.status !== "connected") {
+    // números da campanha: o principal + os extras do rodízio (só os conectados, na ordem escolhida)
+    const ds = dispatchSettings(c.settings as Record<string, unknown>);
+    const ids = [c.whatsapp_connection_id, ...ds.extraConnectionIds];
+    const conns = (await db.query<{ id: string; status: string; settings: { per_minute?: number }; provider: string }>(
+      `select id, status, settings, provider from whatsapp_connections where company_id = $1 and id = any($2::uuid[])`, [c.company_id, ids]))
+      .filter((w) => w.status === "connected").sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    const conn = conns[0];
+    if (!conn) {
       await db.exec(`update campaigns set status = 'paused', paused_at = now() where id = $1`, [campaignId]);
       await recordEvent(db, null, c.company_id, "campaign.paused", { campaignId }, { reason: "WhatsApp desconectado" });
       return null;
@@ -40,7 +47,12 @@ async function dispatchCampaign(job: Job): Promise<Result> {
     await db.exec(`update campaign_contacts set status = 'failed', error = 'Envio interrompido: situação incerta, não reenviado para evitar duplicidade'
                     where campaign_id = $1 and status = 'sending' and queued_at < now() - interval '${STUCK_MINUTES} minutes'`, [campaignId]);
     const limits = await companyLimits(db, c.company_id);
-    let budget = conn.settings?.per_minute ?? 20;
+    // QR Code: intervalo por número (o maior entre o da campanha e o limite por minuto do número);
+    // lote ≈ o que cabe em 1 minuto com todos os números em rodízio. API oficial: limite por minuto do número.
+    const unofficialBatch = conn.provider === "evolution";
+    const perNumberMin = unofficialBatch ? Math.max(ds.delayMin, ...conns.map((w) => 60 / Math.max(1, w.settings?.per_minute ?? 10))) : 0;
+    const perNumberMax = Math.max(perNumberMin, ds.delayMax);
+    let budget = unofficialBatch ? Math.max(1, Math.ceil((60 * conns.length) / ((perNumberMin + perNumberMax) / 2))) : conn.settings?.per_minute ?? 20;
     if (limits.max_messages_month != null) {
       const used = await db.maybeOne<{ value: string }>(`select value::text from usage_counters where company_id = $1 and metric = 'messages_sent' and period = date_trunc('month', now())::date`, [c.company_id]);
       const left = limits.max_messages_month - Number(used?.value ?? 0);
@@ -60,11 +72,12 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       const t = await db.maybeOne<{ name: string; language: string; components: { type: string; text?: string }[] }>(`select name, language, components from whatsapp_templates where id = $1`, [c.template_id]);
       if (t) template = { name: t.name, language: t.language, body: t.components.find((x) => x.type === "BODY")?.text ?? "" };
     }
-    return { c, items, template, provider: conn.provider };
+    return { c, items, template, provider: conn.provider, connIds: unofficialBatch ? conns.map((w) => w.id) : [conn.id], gap: [perNumberMin, perNumberMax] as const };
   });
   if (!claim) return;
-  const { c, items, template, provider } = claim;
+  const { c, items, template, provider, connIds, gap } = claim;
   const unofficial = provider === "evolution";
+  let turn = 0; // rodízio: 1ª mensagem do número A, 2ª do B, 3ª do C...
 
   // 2) envia cada item em sua própria transação
   for (const it of items) {
@@ -80,7 +93,13 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       if (ct.consent_status === "opted_out") { await finish("skipped", "Contato descadastrado (opt-out)"); return false; }
       if (!ct.phone) { await finish("skipped", "Contato sem telefone/WhatsApp"); return false; }
       const data = { name: ct.name, organization: ct.organization, city: ct.city, owner_name: ct.owner_name, company_name: c.company_name };
-      const convId = await ensureConversation(db, c.company_id, it.contact_id, c.whatsapp_connection_id!, campaignId);
+      // número desta mensagem: se o contato já conversa com um dos números da campanha, continua nele;
+      // senão, o próximo da vez no rodízio
+      const known = connIds.length > 1 ? await db.maybeOne<{ id: string }>(
+        `select whatsapp_connection_id as id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = any($3::uuid[])
+          order by last_message_at desc nulls last limit 1`, [c.company_id, it.contact_id, connIds]) : null;
+      const connectionId = known?.id ?? connIds[turn++ % connIds.length];
+      const convId = await ensureConversation(db, c.company_id, it.contact_id, connectionId, campaignId);
       let body: string; let tpl: { name: string; language: string; params: string[] } | null = null;
       if (template) {
         const params = (c.settings?.templateParams ?? []).map((k) => renderTemplate(`{{${k}}}`, data) || "-");
@@ -91,7 +110,7 @@ async function dispatchCampaign(job: Job): Promise<Result> {
         if (!unofficial && !(await windowOpen(db, convId))) { await finish("skipped", "Fora da janela de 24h: para iniciar conversa use um modelo aprovado pela Meta"); return false; }
         body = renderTemplate(c.message_body ?? "", data);
       }
-      const r = await sendAndRecord(db, { companyId: c.company_id, connectionId: c.whatsapp_connection_id!, contactId: it.contact_id, toE164: ct.phone,
+      const r = await sendAndRecord(db, { companyId: c.company_id, connectionId, contactId: it.contact_id, toE164: ct.phone,
         conversationId: convId, body, template: tpl, senderType: "campaign", campaignId });
       if (r.ok) {
         await finish("sent", null, r.messageId);
@@ -104,15 +123,20 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       return false;
     });
     if (stop) return;
-    // conexão não oficial: intervalo aleatório entre envios para reduzir o risco de bloqueio do número
-    if (unofficial && process.env.NODE_ENV !== "test" && !process.env.VITEST) await new Promise((r) => setTimeout(r, 2000 + Math.random() * 4000));
+    // conexão não oficial: intervalo aleatório POR NÚMERO (configurado na campanha) para reduzir o risco de bloqueio.
+    // Com N números em rodízio, a espera entre mensagens consecutivas é o intervalo dividido por N.
+    if (unofficial && process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+      const perNumber = gap[0] + Math.random() * (gap[1] - gap[0]);
+      await new Promise((r) => setTimeout(r, (perNumber / connIds.length) * 1000));
+    }
   }
 
   // 3) próximo lote em 60s ou conclusão
   return withScope(SYSTEM, async (db) => {
     const left = await db.one<{ pending: number; sending: number }>(
       `select count(*) filter (where status = 'pending')::int as pending, count(*) filter (where status = 'sending')::int as sending from campaign_contacts where campaign_id = $1`, [campaignId]);
-    if (left.pending > 0) return { rescheduleSeconds: 60 };
+    // QR Code: o intervalo já foi respeitado durante o lote, então o próximo lote começa logo
+    if (left.pending > 0) return { rescheduleSeconds: unofficial ? 2 : 60 };
     if (left.sending === 0) {
       const n = await db.exec(`update campaigns set status = 'completed', completed_at = now() where id = $1 and status = 'running'`, [campaignId]);
       if (n) await recordEvent(db, null, c.company_id, "campaign.completed", { campaignId });

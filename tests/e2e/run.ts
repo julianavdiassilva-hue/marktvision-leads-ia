@@ -632,6 +632,30 @@ async function main() {
       for (const pg of [adm, rui, sara]) await pg.close();
     });
 
+    await step("campanha com 2 números em rodízio e intervalo escolhido (salvo e recarregado)", async () => {
+      const { Client } = await import("pg");
+      const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();
+      await c.query(`insert into whatsapp_connections (company_id, provider, connection_mode, display_name, instance_name, status, phone_number)
+                     select id, 'evolution', 'qr', 'Disparos 2', 'mv-e2e-2', 'connected', '+559130002222' from companies where name = 'Refrigeração Pará'`);
+      await c.end();
+      await login(page, "paula.ref", "paulasenha1");
+      await page.goto(`${BASE}/campanhas/nova`);
+      await page.fill("#campaign-name", "Campanha Rodízio E2E");
+      await page.getByRole("button", { name: /WhatsApp/ }).first().click();
+      await page.locator("label").filter({ hasText: "Comercial QR" }).locator("input[type=radio]").check();
+      await page.getByLabel("Usar Disparos 2 no rodízio").check();
+      await page.getByRole("button", { name: /Mais seguro/ }).click();
+      const ritmo = await page.getByTestId("ritmo").innerText();
+      assert(ritmo.includes("2 número(s) conectado(s)") && ritmo.includes("45–90"), "resumo do ritmo incorreto: " + ritmo);
+      await page.screenshot({ path: `${SHOTS}/31-campanha-rodizio.png`, fullPage: true });
+      await page.getByRole("button", { name: "Salvar rascunho" }).first().click();
+      await page.getByText(/salv/i).first().waitFor();
+      await page.waitForTimeout(800);
+      await page.goto(`${BASE}/campanhas`);
+      await page.getByRole("link", { name: /Campanha Rodízio E2E/ }).first().click();
+      await page.getByText(/\+ 1 em rodízio \(intervalo 45–90 s por número\)/).waitFor();
+    });
+
     console.log("Fase 10 — segurança");
     await step("cabeçalhos de segurança e rotas protegidas sem sessão", async () => {
       const r = await fetch(`${BASE}/login`);

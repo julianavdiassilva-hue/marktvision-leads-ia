@@ -7,6 +7,7 @@ import { assertCompany, assertFeature, scopeOf } from "../guards";
 import { recordEvent } from "../events";
 import { optionalText, parse, requiredText, uuid } from "../validation";
 import { unknownVars } from "@/lib/template";
+import { DEFAULT_DELAY, DELAY_LIMITS, MAX_ROTATION_NUMBERS, dispatchSettings } from "@/lib/dispatch";
 
 export const CAMPAIGN_STATUS_LABEL: Record<string, string> = {
   draft: "Rascunho", scheduled: "Programada", running: "Em andamento", paused: "Pausada", completed: "Concluída", cancelled: "Cancelada",
@@ -23,7 +24,11 @@ const draftSchema = z.object({
   contactIds: z.array(uuid).max(50000).default([]),
   templateId: z.preprocess((v) => (v === "" ? null : v), uuid.nullable().optional()),
   templateParams: z.array(z.string().max(40)).max(20).default([]),
-});
+  // rodízio de números (QR Code) e intervalo entre mensagens POR NÚMERO, em segundos
+  extraConnectionIds: z.array(uuid).max(MAX_ROTATION_NUMBERS - 1, `Use no máximo ${MAX_ROTATION_NUMBERS} números na mesma campanha.`).default([]),
+  delayMin: z.coerce.number().int().min(DELAY_LIMITS.min, `O intervalo mínimo é de ${DELAY_LIMITS.min} segundos.`).max(DELAY_LIMITS.max).default(DEFAULT_DELAY.min),
+  delayMax: z.coerce.number().int().min(DELAY_LIMITS.min).max(DELAY_LIMITS.max, `O intervalo máximo é de ${DELAY_LIMITS.max} segundos.`).default(DEFAULT_DELAY.max),
+}).refine((v) => v.delayMin <= v.delayMax, { message: "O intervalo mínimo não pode ser maior que o máximo.", path: ["delayMin"] });
 export type DraftInput = z.input<typeof draftSchema>;
 
 const EDITABLE = ["draft", "scheduled", "paused"];
@@ -65,7 +70,18 @@ export async function saveCampaign(ctx: AuthContext, raw: DraftInput, id?: strin
       if (t.status !== "APPROVED") throw invalid("Este modelo ainda não foi aprovado pela Meta.");
       if (i.whatsappConnectionId && t.connection_id !== i.whatsappConnectionId) throw invalid("O modelo escolhido pertence a outro número de WhatsApp.");
     }
-    const settings = { templateParams: i.templateParams };
+    // números extras do rodízio: só conexões por QR Code (Evolution) da própria empresa, sem repetir o principal
+    const extras = [...new Set(i.extraConnectionIds)].filter((x) => x !== i.whatsappConnectionId);
+    if (extras.length) {
+      if (!i.whatsappConnectionId) throw invalid("Escolha primeiro o número principal da campanha.");
+      if (i.templateId) throw invalid("Campanhas com modelo da Meta usam um único número. Remova os números extras ou o modelo.");
+      const rows = await db.query<{ id: string; provider: string }>(`select id, provider from whatsapp_connections where company_id = $1 and id = any($2::uuid[])`,
+        [companyId, [i.whatsappConnectionId, ...extras]]);
+      if (rows.length !== extras.length + 1) throw notFound("Um dos números escolhidos não foi encontrado.");
+      if (rows.some((r) => r.provider !== "evolution"))
+        throw invalid("O rodízio entre números vale para conexões por QR Code. Números da API oficial da Meta enviam sozinhos.");
+    }
+    const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax };
     let campaignId = id;
     let status = "draft";
     if (id) {
@@ -155,7 +171,18 @@ export async function getCampaign(ctx: AuthContext, id: string, page = 1, contac
         where cc.campaign_id = $1 and ($2::text is null or cc.status = $2)
         order by ct.name nulls last, cc.created_at limit ${size} offset ${(Math.max(1, page) - 1) * size}`, [id, contactStatus || null]);
     const contactIds = (await db.query<{ contact_id: string }>(`select contact_id from campaign_contacts where campaign_id = $1`, [id])).map((r) => r.contact_id);
-    return { campaign: c, contacts, contactIds };
+    // resultados por número (rodízio): enviados, falhas e contatos que responderam depois da mensagem da campanha
+    const byNumber = await db.query<{ id: string; display_name: string; phone_number: string | null; sent: number; failed: number; replies: number }>(
+      `select w.id, w.display_name, w.phone_number,
+              count(*) filter (where m.status in ('sent','delivered','read'))::int as sent,
+              count(*) filter (where m.status = 'failed')::int as failed,
+              count(distinct m.contact_id) filter (where exists (select 1 from messages i where i.conversation_id = m.conversation_id
+                                                                    and i.direction = 'inbound' and i.created_at > m.created_at))::int as replies
+         from messages m join conversations cv on cv.id = m.conversation_id join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+        where m.company_id = $2 and m.campaign_id = $1 and m.direction = 'outbound'
+        group by w.id, w.display_name, w.phone_number order by sent desc`, [id, companyId]);
+    const rotation = dispatchSettings((c as unknown as { settings?: Record<string, unknown> }).settings);
+    return { campaign: c, contacts, contactIds, byNumber, rotation };
   });
 }
 
@@ -166,8 +193,13 @@ async function assertSendable(db: Db, ctx: AuthContext, c: Awaited<ReturnType<ty
   const { n } = await db.one<{ n: number }>(`select count(*)::int as n from campaign_contacts where campaign_id = $1`, [c.id]);
   if (!n) throw invalid("Selecione os contatos da campanha antes de iniciar.");
   if (!c.whatsapp_connection_id) throw new AppError("INTEGRATION", "Selecione o número de WhatsApp da campanha (etapa WhatsApp). Os números são conectados em WhatsApp Comercial.");
-  const w = await db.maybeOne<{ status: string; display_name: string }>(`select status, display_name from whatsapp_connections where id = $1`, [c.whatsapp_connection_id]);
-  if (w?.status !== "connected") throw new AppError("INTEGRATION", `O WhatsApp "${w?.display_name ?? ""}" não está conectado. Verifique a conexão em WhatsApp Comercial.`);
+  // com rodízio, basta um dos números estar conectado: os desconectados são pulados durante o envio
+  const ids = [c.whatsapp_connection_id, ...dispatchSettings(c.settings).extraConnectionIds];
+  const ws = await db.query<{ status: string; display_name: string }>(`select status, display_name from whatsapp_connections where id = any($1::uuid[])`, [ids]);
+  if (!ws.some((w) => w.status === "connected"))
+    throw new AppError("INTEGRATION", ids.length > 1
+      ? "Nenhum dos números escolhidos está conectado. Verifique as conexões em WhatsApp Comercial."
+      : `O WhatsApp "${ws[0]?.display_name ?? ""}" não está conectado. Verifique a conexão em WhatsApp Comercial.`);
 }
 
 /** Marca contatos que NÃO podem receber (descadastrados ou sem telefone). */

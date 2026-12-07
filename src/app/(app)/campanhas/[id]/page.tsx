@@ -20,7 +20,7 @@ export default async function CampaignResults({ params, searchParams }: { params
   const ctx = await requireModulePage(["campaigns"]);
   const { id } = await params;
   const sp = await searchParams;
-  const { campaign: c, contacts } = await getCampaign(ctx, id, Number(sp.pagina) || 1, sp.status).catch(pageError);
+  const { campaign: c, contacts, byNumber, rotation } = await getCampaign(ctx, id, Number(sp.pagina) || 1, sp.status).catch(pageError);
   const funnel: [string, number][] = [["Contatos", c.total], ["Enviados", c.sent], ["Entregues", c.delivered], ["Respostas", c.replies], ["Convertidos (CRM)", c.converted], ["Vendas", c.sales_count]];
   return (
     <>
@@ -31,7 +31,7 @@ export default async function CampaignResults({ params, searchParams }: { params
             <span className="rounded-md bg-brand-light px-2 py-0.5 text-[15px] font-bold text-brand-dark">{String(c.number).padStart(2, "0")}</span>
             <h1 className="text-[28px] font-bold tracking-tight">{c.name}</h1><CampaignStatus status={c.status} />
           </div>
-          <p className="mt-1 text-[15.5px] text-muted">Lista: {c.list_name ?? "seleção própria"} · WhatsApp: {c.connection_name ?? "não definido"} · {MODE[c.response_mode]}
+          <p className="mt-1 text-[15.5px] text-muted">Lista: {c.list_name ?? "seleção própria"} · WhatsApp: {c.connection_name ?? "não definido"}{rotation.extraConnectionIds.length > 0 && ` + ${rotation.extraConnectionIds.length} em rodízio (intervalo ${rotation.delayMin}–${rotation.delayMax} s por número)`} · {MODE[c.response_mode]}
             {c.started_at && ` · iniciada em ${fmtDateTime(c.started_at)}`}{c.scheduled_at && ` · programada para ${fmtDateTime(c.scheduled_at)}`}</p>
         </div>
         <CampaignActions c={c} />
@@ -51,6 +51,16 @@ export default async function CampaignResults({ params, searchParams }: { params
         </div>
         <p className="mt-3 text-[14px] text-muted">Falhas: <b className={clsx(c.failed && "text-danger")}>{fmtInt(c.failed)}</b> · Ignorados (descadastrados/sem telefone): <b>{fmtInt(c.skipped)}</b> · Pendentes: <b>{fmtInt(c.pending)}</b> · Vendas: <b>{fmtMoney(c.sales_amount)}</b></p>
       </div>
+
+      {byNumber.length > 1 && (
+        <Panel title="Envios por número" description="Rodízio entre os números da campanha. As respostas de todos chegam à Central de Conversas." padded={false} className="mb-6">
+          <table className="table"><thead><tr><th>Número</th><th className="text-right">Enviadas</th><th className="text-right">Responderam</th><th className="text-right">Falhas</th></tr></thead>
+            <tbody>{byNumber.map((n) => (
+              <tr key={n.id}><td><b>{n.display_name}</b> {n.phone_number && <span className="text-muted">· {n.phone_number}</span>}</td>
+                <td className="text-right tabular-nums">{fmtInt(n.sent)}</td><td className="text-right tabular-nums">{fmtInt(n.replies)}</td>
+                <td className={clsx("text-right tabular-nums", n.failed && "text-danger")}>{fmtInt(n.failed)}</td></tr>))}</tbody></table>
+        </Panel>
+      )}
 
       {c.message_body && (
         <Panel title="Mensagem" className="mb-6"><p className="whitespace-pre-wrap text-[15px]">{c.message_body}</p></Panel>

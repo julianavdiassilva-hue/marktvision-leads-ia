@@ -90,7 +90,8 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
     // vínculo com a campanha que gerou a resposta
     const cc = await db.maybeOne<{ id: string; campaign_id: string }>(
       `select cc.id, cc.campaign_id from campaign_contacts cc join campaigns c on c.id = cc.campaign_id
-        where cc.contact_id = $1 and c.whatsapp_connection_id = $2 and cc.status in ('sent','delivered','read','replied')
+        where cc.contact_id = $1 and cc.status in ('sent','delivered','read','replied')
+          and (c.whatsapp_connection_id = $2 or c.settings->'extraConnectionIds' @> to_jsonb($2::text)) -- número principal ou do rodízio
         order by cc.sent_at desc nulls last limit 1`, [contact.id, conn.id]);
     if (cc) {
       await db.exec(`update campaign_contacts set status = 'replied', replied_at = coalesce(replied_at, now()) where id = $1`, [cc.id]);

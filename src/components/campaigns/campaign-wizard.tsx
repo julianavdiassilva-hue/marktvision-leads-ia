@@ -15,6 +15,7 @@ import { renderTemplate, TEMPLATE_VARS } from "@/lib/template";
 import { formatPhone } from "@/lib/phone";
 import { fmtInt } from "@/lib/format";
 import type { ContactLite } from "@/server/services/campaigns";
+import { DEFAULT_DELAY, DELAY_LIMITS, DELAY_PRESETS, MAX_ROTATION_NUMBERS, perHour } from "@/lib/dispatch";
 
 type Opt = { id: string; name: string };
 type Conn = { id: string; display_name: string; phone_number: string | null; status: string; provider?: string };
@@ -23,6 +24,7 @@ export type WizardInitial = {
   id?: string; status?: string; name: string; listId: string | null; scriptId: string | null; messageBody: string;
   whatsappConnectionId: string | null; responseMode: "human" | "ai" | "ai_then_human"; contacts: ContactLite[]; contactIds: string[];
   templateId: string | null; templateParams: string[];
+  extraConnectionIds: string[]; delayMin: number; delayMax: number;
 };
 type Template = { id: string; connection_id: string; name: string; language: string; body: string; params: number };
 export type WizardPerms = { google: boolean; googleConfigured: boolean; searchProvider?: "google" | "osm"; import: boolean; lists: boolean; aiMessages: boolean; broadcasts: boolean; canAssign: boolean };
@@ -43,6 +45,11 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
   const [scriptId, setScriptId] = useState<string | null>(initial.scriptId);
   const [scripts, setScripts] = useState(initialScripts);
   const [connId, setConnId] = useState<string | null>(initial.whatsappConnectionId ?? connections.find((c) => c.status === "connected")?.id ?? null);
+  const [extras, setExtras] = useState<string[]>(initial.extraConnectionIds ?? []);
+  const [delay, setDelay] = useState({ min: initial.delayMin ?? DEFAULT_DELAY.min, max: initial.delayMax ?? DEFAULT_DELAY.max });
+  const primary = connections.find((c) => c.id === connId);
+  const qrPrimary = primary?.provider === "evolution";
+  const rotation = qrPrimary ? extras.filter((id) => id !== connId && connections.some((c) => c.id === id && c.provider === "evolution")) : [];
   const [mode, setMode] = useState(initial.responseMode);
   const [templateId, setTemplateId] = useState<string | null>(initial.templateId);
   const [tplParams, setTplParams] = useState<string[]>(initial.templateParams);
@@ -71,7 +78,8 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
   });
 
   const payload = () => ({ name, listId, scriptId, messageBody: body, whatsappConnectionId: connId, responseMode: mode, contactIds: [...selected],
-    templateId: tpl?.id ?? null, templateParams: tpl ? Array.from({ length: tpl.params }, (_, i) => tplParams[i] || "primeiro_nome") : [] });
+    templateId: tpl?.id ?? null, templateParams: tpl ? Array.from({ length: tpl.params }, (_, i) => tplParams[i] || "primeiro_nome") : [],
+    extraConnectionIds: rotation, delayMin: delay.min, delayMax: delay.max });
   const save = async (silent = false) => {
     if (!name.trim()) { setStep(0); setMsg({ ok: false, text: "Informe o nome da campanha." }); return null; }
     const r = await saveCampaignAction(payload(), campaignId);
@@ -180,8 +188,8 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
                 ))}
               </div>
             )}
-            {connId && connections.find((c) => c.id === connId)?.provider === "evolution" && (
-              <p className="mt-4 text-[14px] text-muted">Conexão por QR Code: a mensagem do Script é enviada diretamente, com intervalo automático entre os envios para proteger o número. Envie apenas para contatos que autorizaram.</p>
+            {connId && qrPrimary && (
+              <RotationSettings connections={connections} primaryId={connId} extras={rotation} onExtras={setExtras} delay={delay} onDelay={setDelay} />
             )}
             {connId && connections.find((c) => c.id === connId)?.provider !== "evolution" && (
               <div className="mt-6 rounded-xl border border-line bg-surface p-4">
@@ -233,7 +241,8 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
           <ExecutionStep checks={[
             ["Nome", !!name.trim(), name || "—"], ["Contatos selecionados", selected.size > 0, fmtInt(selected.size)],
             ["Mensagem", !!body.trim() || !!tpl, tpl ? `modelo ${tpl.name}` : body ? `${body.length} caracteres` : "não escrita"],
-            ["WhatsApp", !!connId && connections.find((c) => c.id === connId)?.status === "connected", connections.find((c) => c.id === connId)?.display_name ?? "não selecionado"],
+            ["WhatsApp", [connId, ...rotation].some((id) => connections.find((c) => c.id === id)?.status === "connected"),
+              primary ? [primary, ...rotation.map((id) => connections.find((c) => c.id === id)!)].map((c) => c.display_name).join(" + ") + (qrPrimary ? ` · intervalo ${delay.min}–${delay.max} s por número` : "") : "não selecionado"],
             ["Disparos liberados no plano", perms.broadcasts, perms.broadcasts ? "sim" : "não"],
           ]} pending={pending} status={initial.status ?? "draft"} onSave={() => start(async () => { await save(); })}
             onStart={() => window.confirm(`Iniciar o envio para ${fmtInt(selected.size)} contato(s)? Contatos descadastrados ou sem telefone são ignorados automaticamente.`) && execute("start")}
@@ -245,6 +254,73 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
           {step < 6 && <button type="button" className="btn btn-primary" onClick={() => { if (step === 0 && !name.trim()) return setMsg({ ok: false, text: "Informe o nome da campanha." }); setMsg(null); setStep(step + 1); }}>Avançar</button>}
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Números extras em rodízio (QR Code) e intervalo entre mensagens por número. */
+function RotationSettings({ connections, primaryId, extras, onExtras, delay, onDelay }: {
+  connections: Conn[]; primaryId: string; extras: string[]; onExtras: (ids: string[]) => void;
+  delay: { min: number; max: number }; onDelay: (d: { min: number; max: number }) => void;
+}) {
+  const others = connections.filter((c) => c.id !== primaryId && c.provider === "evolution");
+  const active = [primaryId, ...extras].filter((id) => connections.find((c) => c.id === id)?.status === "connected").length;
+  const preset = DELAY_PRESETS.find((p) => p.min === delay.min && p.max === delay.max)?.key ?? "custom";
+  const set = (k: "min" | "max", v: string) => {
+    const n = Math.round(Number(v));
+    if (Number.isFinite(n)) onDelay({ ...delay, [k]: Math.min(Math.max(n, DELAY_LIMITS.min), DELAY_LIMITS.max) });
+  };
+  return (
+    <div className="mt-6 space-y-6">
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <p className="text-[16px] font-bold">Números extras para rodízio <span className="text-[14px] font-normal text-muted">(opcional)</span></p>
+        <p className="mb-3 mt-1 text-[14px] text-muted">
+          As mensagens se alternam entre os números: a 1ª sai do principal, a 2ª do próximo e assim por diante. Todas as respostas chegam à Central de Conversas
+          e são distribuídas aos vendedores. Quem já conversou com um dos números recebe pelo mesmo número.
+        </p>
+        {others.length === 0 ? <p className="text-[14px] text-muted">Para usar o rodízio, conecte outros números em <Link href="/whatsapp" className="underline">WhatsApp Comercial</Link>.</p> : (
+          <div className="space-y-2">
+            {others.map((c) => {
+              const on = extras.includes(c.id);
+              const full = !on && extras.length >= MAX_ROTATION_NUMBERS - 1;
+              return (
+                <label key={c.id} className={clsx("flex items-center gap-3 rounded-lg border bg-white px-3 py-2.5", on ? "border-brand" : "border-line", full ? "opacity-60" : "cursor-pointer")}>
+                  <input type="checkbox" className="h-4 w-4 accent-brand" checked={on} disabled={full} aria-label={`Usar ${c.display_name} no rodízio`}
+                    onChange={() => onExtras(on ? extras.filter((x) => x !== c.id) : [...extras, c.id])} />
+                  <span className="flex-1"><b>{c.display_name}</b> {c.phone_number && <span className="text-muted">· {c.phone_number}</span>}</span>
+                  <Badge tone={c.status === "connected" ? "green" : "red"}>{c.status === "connected" ? "Conectado" : "Desconectado"}</Badge>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="rounded-xl border border-line bg-surface p-4">
+        <p className="text-[16px] font-bold">Intervalo entre mensagens (por número)</p>
+        <p className="mb-3 mt-1 text-[14px] text-muted">Cada número espera um tempo aleatório dentro deste intervalo antes de enviar a próxima mensagem. Intervalos maiores reduzem o risco de bloqueio pelo WhatsApp.</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {DELAY_PRESETS.map((p) => (
+            <button key={p.key} type="button" onClick={() => onDelay({ min: p.min, max: p.max })}
+              className={clsx("rounded-lg border-2 bg-white p-3 text-left", preset === p.key ? "border-brand" : "border-line")}>
+              <b className="text-[15px]">{p.label}</b><span className="block text-[13.5px] text-muted">{p.min} a {p.max} segundos</span>
+              <span className="block text-[12.5px] text-muted">{p.hint}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div><label className="label text-[13px]" htmlFor="d-min">Mínimo (segundos)</label>
+            <input id="d-min" type="number" min={DELAY_LIMITS.min} max={DELAY_LIMITS.max} className="input w-32 py-2" value={delay.min} onChange={(e) => set("min", e.target.value)} /></div>
+          <div><label className="label text-[13px]" htmlFor="d-max">Máximo (segundos)</label>
+            <input id="d-max" type="number" min={DELAY_LIMITS.min} max={DELAY_LIMITS.max} className="input w-32 py-2" value={delay.max} onChange={(e) => set("max", e.target.value)} /></div>
+        </div>
+        {delay.min > delay.max
+          ? <p role="alert" className="mt-2 text-[14px] font-medium text-danger">O mínimo não pode ser maior que o máximo.</p>
+          : <p className="mt-3 text-[14px]" data-testid="ritmo">
+              Com <b>{active || 1} número(s) conectado(s)</b>: cerca de <b>{fmtInt(perHour(active || 1, delay.min, delay.max))} mensagens por hora</b> no total;
+              cada número envia 1 mensagem a cada {delay.min}–{delay.max} segundos.
+            </p>}
+        <p className="mt-2 text-[13px] text-muted">Envie apenas para contatos que autorizaram receber mensagens. Respostas "SAIR" descadastram o contato automaticamente.</p>
+      </div>
     </div>
   );
 }
