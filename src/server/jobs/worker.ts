@@ -10,7 +10,7 @@ import { companyLimits } from "../permissions";
 import { ensureConversation, sendAndRecord, windowOpen } from "../messaging";
 import { credentialsOf } from "../services/whatsapp";
 import { metaOnboarding } from "../integrations/whatsapp/meta";
-import { processWhatsAppWebhook } from "../webhooks/whatsapp";
+import { distributePending, processWhatsAppWebhook } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
 import { dispatchSettings } from "@/lib/dispatch";
@@ -198,7 +198,15 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   // mídias recebidas (imagem, áudio, vídeo, documento): download e armazenamento por empresa
   "whatsapp.media": async (job) => { await mediaJob(job.payload as never, job.attempts >= job.max_attempts); },
   // automações comerciais do CRM: alertas a cada 5 minutos (o próprio trabalho se reagenda)
-  "crm.automations": async () => { await runCrmAutomations(); return { rescheduleSeconds: 300 }; },
+  "crm.automations": async () => {
+    await runCrmAutomations();
+    // conversas não respondidas que ficaram sem vendedor (ex.: nenhum vendedor ativo na hora) são distribuídas assim que houver
+    await withScope(SYSTEM, async (db) => {
+      const cs = await db.query<{ company_id: string }>(`select distinct company_id from conversations where assigned_user_id is null and status <> 'closed'`);
+      for (const c of cs) await distributePending(db, c.company_id);
+    });
+    return { rescheduleSeconds: 300 };
+  },
 };
 
 /** Garante o trabalho recorrente das automações do CRM (um só, mesmo com vários servidores). */

@@ -3,7 +3,9 @@ import { Client } from "pg";
 import { closePool, withScope, SYSTEM } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { createContact, listContacts } from "@/server/services/contacts";
-import { listConversations } from "@/server/services/conversations";
+import { distributePendingNow, listConversations, pendingDistribution } from "@/server/services/conversations";
+import { createUser, setUserActive } from "@/server/services/users";
+import { archiveConversationsOf } from "@/server/services/whatsapp";
 import { ensureConversation } from "@/server/messaging";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import type { AuthContext } from "@/server/auth/core";
@@ -82,5 +84,51 @@ describe("Distribuição automática de leads do WhatsApp", () => {
     await inbound(instSolo, "5591911110020", "Cliente Solo");
     expect((await assigneeOf("5591911110020", soloCompany)).assigned_user_id).toBeNull();
     expect((await listConversations(solo)).map((c) => c.contact_name)).toEqual(["Cliente Solo"]);
+  });
+
+  it("pendentes: aviso sem vendedores; ao cadastrar vendedor, as não respondidas são distribuídas", async () => {
+    expect(await pendingDistribution(solo)).toEqual({ unassigned: 1, sellers: 0 });
+    expect(await distributePendingNow(solo)).toBe(0);
+    await createUser(solo, { name: "Vera Solo", username: "vera.solo", password: "verasenha1", role: "seller", companyId: soloCompany });
+    expect(await distributePendingNow(solo)).toBe(1);
+    const vera = await loginAs("vera.solo", "verasenha1");
+    expect((await assigneeOf("5591911110020", soloCompany)).assigned_user_id).toBe(vera.user.id);
+    expect(await pendingDistribution(solo)).toEqual({ unassigned: 0, sellers: 1 });
+    expect((await listConversations(vera)).map((c) => c.contact_name)).toEqual(["Cliente Solo"]);
+    expect(await pendingDistribution(vera)).toBeNull(); // vendedor não vê o resumo
+    await expect(distributePendingNow(vera)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("vendedor desativado: o lead do contato dele vai para um vendedor ativo", async () => {
+    await inbound(inst, "5591911110030", "Cliente Troca");
+    const first = (await assigneeOf("5591911110030")).assigned_user_id!;
+    await setUserActive(gestor, first, false);
+    await withScope(SYSTEM, (db) => db.exec(`update conversations set status = 'closed' where company_id = $1 and contact_id = (select id from contacts where company_id = $1 and phone_e164 = '+5591911110030')`, [companyId]));
+    await withScope(SYSTEM, (db) => db.exec(`delete from conversations where company_id = $1 and contact_id = (select id from contacts where company_id = $1 and phone_e164 = '+5591911110030')`, [companyId]));
+    await inbound(inst, "5591911110030", "Cliente Troca", "Voltei");
+    const now = await assigneeOf("5591911110030");
+    expect(now.assigned_user_id).not.toBe(first);
+    expect(now.owner_user_id).toBe(now.assigned_user_id);
+    await setUserActive(gestor, first, true);
+  });
+
+  it("outro número conectado no lugar: conversas do número antigo saem da Central; nova mensagem traz de volta", async () => {
+    const before = (await listConversations(gestor, { filter: "all" })).length;
+    expect(before).toBeGreaterThan(0);
+    await processEvolutionWebhook({ event: "connection.update", instance: inst, data: { state: "open", wuid: "5591999990000@s.whatsapp.net" } });
+    expect(await listConversations(gestor, { filter: "all" })).toEqual([]);
+    expect(await listConversations(gestor, { filter: "closed" })).toEqual([]);
+    expect(await pendingDistribution(gestor)).toMatchObject({ unassigned: 0 });
+    // reconexão do MESMO número não arquiva
+    await inbound(inst, "5591911110040", "Cliente Novo Número", "Oi, número novo");
+    await processEvolutionWebhook({ event: "connection.update", instance: inst, data: { state: "open", wuid: "5591999990000:12@s.whatsapp.net" } });
+    expect((await listConversations(gestor, { filter: "all" })).map((c) => c.contact_name)).toEqual(["Cliente Novo Número"]);
+    // cliente antigo que escreve para o número volta a aparecer
+    await inbound(inst, "5591911110030", "Cliente Troca", "Ainda tenho interesse");
+    expect((await listConversations(gestor, { filter: "all" })).map((c) => c.contact_name).sort()).toEqual(["Cliente Novo Número", "Cliente Troca"]);
+    // botão do administrador
+    expect(await archiveConversationsOf(gestor, connId)).toBe(2);
+    expect(await listConversations(gestor, { filter: "all" })).toEqual([]);
+    await expect(archiveConversationsOf(v1, connId)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

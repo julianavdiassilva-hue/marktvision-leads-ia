@@ -239,6 +239,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Funil do CRM por etapa | ✅ |
 | Dias contados no horário local (America/Belem, configurável em `APP_TIMEZONE`) — antes o banco contava em UTC e mensagens após 21h caíam no dia seguinte | ✅ |
 
+## Conversas: número antigo fora da Central e distribuição das não respondidas — ✅ (07/12/2026, aguardando atualização do servidor)
+- Migração 0015: `conversations.archived_at`. Conversas arquivadas saem da Central (todas as abas, contador de não lidas, distribuição); o histórico continua no contato e nos relatórios. Nova mensagem do cliente desarquiva.
+- Arquivamento automático quando OUTRO número é conectado no lugar (o celular conectado mudou) e ao excluir um número; botão "Arquivar conversas antigas" no cartão do número (WhatsApp Comercial).
+- Conversas não respondidas sem vendedor: distribuídas ao conectar o número, a cada 5 minutos (assim que houver vendedor ativo) e pelo botão "Distribuir entre os vendedores" na Central (administrador). Aviso quando a empresa não tem vendedor ativo.
+- Dono do contato desativado: o lead vai para um vendedor ativo (antes ficava com o desativado).
+
 ## Correção da conexão por QR Code — ✅ (07/12/2026, aguardando atualização do servidor)
 - Log do servidor mostrou avisos da Evolution recusados com 401. Causas: (1) a sessão era criada no servidor ANTES de a conexão ser gravada no banco (transação ainda aberta), então os primeiros avisos não encontravam a sessão; (2) ao "Gerar novo QR Code" a sessão antiga continuava ativa no servidor, enviando avisos recusados.
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.

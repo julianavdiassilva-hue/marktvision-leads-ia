@@ -6,7 +6,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { hashSecret } from "../services/whatsapp";
-import { handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
+import { archiveConnectionConversations } from "../messaging";
+import { distributePending, handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
 
 type EvoKey = { remoteJid?: string; remoteJidAlt?: string; fromMe?: boolean; id?: string; participant?: string };
 type EvoMessage = { key?: EvoKey; pushName?: string; message?: Record<string, unknown>; messageType?: string; messageTimestamp?: number };
@@ -74,8 +75,14 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       const d = (p.data ?? {}) as { state?: string; statusReason?: number; wuid?: string; profileName?: string };
       if (d.state === "open") {
         const phone = d.wuid ? "+" + d.wuid.split("@")[0].split(":")[0] : null;
+        // outro número conectado no lugar: as conversas do número antigo saem da Central (ficam no histórico)
+        if (phone && conn.phone_number && conn.phone_number.replace(/\D/g, "") !== phone.replace(/\D/g, "")) {
+          await archiveConnectionConversations(db, conn.id);
+          await db.exec(`update whatsapp_connections set connected_at = now() where id = $1`, [conn.id]);
+        }
         await db.exec(`update whatsapp_connections set status = 'connected', connected_at = coalesce(connected_at, now()), last_sync_at = now(), last_error = null,
                           phone_number = coalesce($2, phone_number) where id = $1`, [conn.id, phone]);
+        await distributePending(db, conn.company_id, conn.id); // conversas não respondidas que já estavam no sistema
       } else if (d.state === "close") {
         const loggedOut = d.statusReason === 401;
         await db.exec(`update whatsapp_connections set status = $2, last_error = $3 where id = $1 and status <> 'pending'`,

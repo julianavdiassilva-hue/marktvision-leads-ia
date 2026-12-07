@@ -33,6 +33,11 @@ export async function setRateAction(id: string, perMinute: number) {
   return runAction(async (ctx) => { await updateConnectionSettings(ctx, id, perMinute); return { message: "Ritmo de envio atualizado." }; });
 }
 
+export async function archiveConversationsAction(id: string) {
+  const { archiveConversationsOf } = await import("@/server/services/whatsapp");
+  return runAction(async (ctx) => { const n = await archiveConversationsOf(ctx, id); return { message: `${n} conversa(s) arquivada(s). Se o cliente mandar nova mensagem para este número, a conversa volta.` }; });
+}
+
 export async function diagnosticsAction() {
   const { connectionDiagnostics } = await import("@/server/services/whatsapp");
   return runAction(async (ctx) => ({ data: await connectionDiagnostics(ctx) }));

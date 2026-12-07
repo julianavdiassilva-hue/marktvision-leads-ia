@@ -2,7 +2,7 @@
 import { runAction } from "@/server/action";
 import {
   assumeConversation, createOpportunityFromConversation, deleteQuickReply, saveContactNotes, saveQuickReply, sendFile, sendMessage,
-  setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation,
+  setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation, distributePendingNow,
 } from "@/server/services/conversations";
 
 export async function sendMessageAction(id: string, body: string) { return runAction(async (ctx) => { await sendMessage(ctx, id, body); }); }
@@ -21,3 +21,9 @@ export async function opportunityAction(id: string) {
 export async function suggestAction(id: string) { return runAction(async (ctx) => ({ data: await suggestReply(ctx, id) })); }
 export async function saveQuickReplyAction(shortcut: string, body: string) { return runAction(async (ctx) => { await saveQuickReply(ctx, { shortcut, body }); return { message: "Resposta rápida salva." }; }); }
 export async function deleteQuickReplyAction(id: string) { return runAction(async (ctx) => { await deleteQuickReply(ctx, id); }); }
+export async function distributePendingAction() {
+  return runAction(async (ctx) => {
+    const n = await distributePendingNow(ctx);
+    return { message: n ? `${n} conversa(s) distribuída(s) entre os vendedores.` : "Nenhuma conversa pôde ser distribuída: verifique se há vendedores ativos." };
+  });
+}

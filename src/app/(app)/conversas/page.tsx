@@ -1,6 +1,7 @@
 import { requireModulePage } from "@/server/auth/next";
 import { hasFeature, isCompanyAdmin } from "@/server/guards";
-import { getConversation, listConversations, listQuickReplies, type ConvFilter } from "@/server/services/conversations";
+import { getConversation, listConversations, listQuickReplies, pendingDistribution, type ConvFilter } from "@/server/services/conversations";
+import { PendingBanner } from "@/components/conversations/pending-banner";
 import { teamOptions } from "@/server/services/contacts";
 import { listTags } from "@/server/services/tags";
 import { Inbox } from "@/components/conversations/inbox";
@@ -14,10 +15,12 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const allowed: ConvFilter[] = ctx.role === "seller" ? ["mine", "unread", "closed"] : ["mine", "all", "unassigned", "unread", "closed"];
   const filter = (allowed.includes(sp.f as ConvFilter) ? sp.f : ctx.role === "seller" ? "mine" : "all") as ConvFilter;
   const [list, team, tags, quickReplies] = await Promise.all([listConversations(ctx, { filter, q: sp.q, sellerId: sp.v }), teamOptions(ctx), listTags(ctx), listQuickReplies(ctx)]);
+  const pend = await pendingDistribution(ctx);
   const detail = sp.c ? await getConversation(ctx, sp.c).catch(() => null) : null;
   return (
     <>
       <AutoRefresh seconds={5} />
+      {pend && <PendingBanner unassigned={pend.unassigned} sellers={pend.sellers} />}
       <Inbox list={list} detail={detail} filter={filter} team={team} tags={tags} quickReplies={quickReplies}
         perms={{ isAdmin: isCompanyAdmin(ctx), isSeller: ctx.role === "seller", canAi: hasFeature(ctx, "ai_chatbot"), canAiMessages: hasFeature(ctx, "ai_messages"),
           canCrm: hasFeature(ctx, "crm"), canTags: hasFeature(ctx, "tags") }} />

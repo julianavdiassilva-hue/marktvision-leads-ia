@@ -11,6 +11,7 @@ import { decrypt, encrypt } from "../crypto";
 import { PROVIDERS } from "../integrations/whatsapp/meta";
 import { ProviderError, type ProviderCredentials } from "../integrations/whatsapp/provider";
 import { parse, requiredText, uuid } from "../validation";
+import { archiveConnectionConversations } from "../messaging";
 
 const connectSchema = z.object({
   displayName: requiredText("o nome da conexão", 80),
@@ -153,7 +154,10 @@ export async function disconnectNumber(ctx: AuthContext, id: string, remove = fa
       try { if (remove) await evolutionApi.remove(ev.instance_name); else await evolutionApi.logout(ev.instance_name); }
       catch (e) { if (!(e instanceof ProviderError && e.code === 404)) throw providerError(e); }
     }
-    if (remove) await db.exec(`delete from whatsapp_connections where id = $1`, [id]);
+    if (remove) {
+      await archiveConnectionConversations(db, id); // conversas do número excluído saem da Central
+      await db.exec(`delete from whatsapp_connections where id = $1`, [id]);
+    }
     else await db.exec(`update whatsapp_connections set status='disconnected', credentials_encrypted=null, last_error=null where id = $1`, [id]);
     await audit(db, ctx, remove ? "whatsapp.delete" : "whatsapp.disconnect", { type: "whatsapp_connection", id });
   });
@@ -178,6 +182,19 @@ export async function setConnectionCampaignUse(ctx: AuthContext, id: string, ena
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, id);
     await db.exec(`update whatsapp_connections set settings = settings || $2 where id = $1`, [id, { campaigns: !!enabled }]);
+  });
+}
+
+/** Botão do administrador: tira da Central as conversas atuais deste número (ex.: eram do número antigo). */
+export async function archiveConversationsOf(ctx: AuthContext, id: string) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "whatsapp");
+  assertCompanyAdmin(ctx);
+  return withScope(scopeOf(ctx), async (db) => {
+    await loadOwn(db, companyId, id);
+    const n = await archiveConnectionConversations(db, id);
+    await audit(db, ctx, "whatsapp.archive_conversations", { type: "whatsapp_connection", id }, { count: n });
+    return n;
   });
 }
 

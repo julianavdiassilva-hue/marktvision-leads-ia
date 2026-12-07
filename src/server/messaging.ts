@@ -42,9 +42,14 @@ export async function recordAssignment(db: Db, a: { companyId: string; conversat
 
 /** Responsável pelo lead: o vendedor do contato; senão, distribuição automática. O contato passa a ser do vendedor. */
 export async function resolveAssignee(db: Db, companyId: string, contactId: string, connectionId: string, distribute: boolean) {
-  const c = await db.maybeOne<{ owner_user_id: string | null }>(`select owner_user_id from contacts where id = $1 and company_id = $2`, [contactId, companyId]);
-  const userId = c?.owner_user_id ?? (await pickSeller(db, companyId, connectionId, distribute));
-  if (userId && c && !c.owner_user_id) await db.exec(`update contacts set owner_user_id = $3 where id = $1 and company_id = $2 and owner_user_id is null`, [contactId, companyId, userId]);
+  // o vendedor dono do contato só vale se continua ativo na empresa (desativado: o lead é redistribuído)
+  const c = await db.maybeOne<{ owner_user_id: string | null; owner_active: boolean }>(
+    `select ct.owner_user_id, exists (select 1 from company_memberships cm join users u on u.id = cm.user_id and u.is_active
+                                       where cm.company_id = ct.company_id and cm.user_id = ct.owner_user_id and cm.is_active) as owner_active
+       from contacts ct where ct.id = $1 and ct.company_id = $2`, [contactId, companyId]);
+  const owner = c?.owner_active ? c.owner_user_id : null;
+  const userId = owner ?? (await pickSeller(db, companyId, connectionId, distribute));
+  if (userId && c && userId !== c.owner_user_id) await db.exec(`update contacts set owner_user_id = $3 where id = $1 and company_id = $2`, [contactId, companyId, userId]);
   return userId;
 }
 
@@ -112,4 +117,14 @@ export async function sendAndRecord(db: Db, a: SendArgs) {
     await db.exec(`update messages set status='failed', error=$2 where id=$1`, [messageId, pe.message]);
     return { ok: false as const, messageId, error: pe.message, retryable: pe.retryable };
   }
+}
+
+/**
+ * Arquiva as conversas de um número (saem da Central; o histórico fica no contato e nos relatórios).
+ * Usado quando outro número é conectado no lugar, ao excluir o número e pelo botão do administrador.
+ * Se o cliente mandar nova mensagem para o número, a conversa volta.
+ */
+export async function archiveConnectionConversations(db: Db, connectionId: string) {
+  return db.exec(`update conversations set archived_at = now(), status = 'closed', unread_count = 0
+                   where whatsapp_connection_id = $1 and archived_at is null`, [connectionId]);
 }

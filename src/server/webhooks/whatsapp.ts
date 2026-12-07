@@ -94,7 +94,7 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
     const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: "inbound", senderType: "contact", m, channel: "api", status: "received" });
     if (!ins.inserted) continue; // repetido
     await db.exec(`update conversations set last_inbound_at = $2, last_message_at = $2, last_message_preview = left($3, 160),
-                     unread_count = unread_count + 1, status = 'open' where id = $1`, [convId, ins.at.toISOString(), ins.body ?? "[mídia]"]);
+                     unread_count = unread_count + 1, status = 'open', archived_at = null where id = $1`, [convId, ins.at.toISOString(), ins.body ?? "[mídia]"]);
     // vínculo com a campanha que gerou a resposta
     const cc = await db.maybeOne<{ id: string; campaign_id: string }>(
       `select cc.id, cc.campaign_id from campaign_contacts cc join campaigns c on c.id = cc.campaign_id
@@ -186,7 +186,7 @@ export async function handleHistory(db: Db, conn: Conn, value: Record<string, un
  * Conversa importada cuja ÚLTIMA mensagem é do cliente (ninguém respondeu): vai para um vendedor
  * (rodízio) com as mensagens pendentes como "não lidas". Conversas já respondidas ficam como estão.
  */
-async function distributeIfUnanswered(db: Db, companyId: string, convId: string, contactId: string, connectionId: string) {
+export async function distributeIfUnanswered(db: Db, companyId: string, convId: string, contactId: string, connectionId: string) {
   const c = await db.maybeOne<{ assigned_user_id: string | null; status: string; last_dir: string | null; last_at: string | null; last_body: string | null; pending: number }>(
     `select cv.assigned_user_id, cv.status,
             (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) as last_dir,
@@ -244,4 +244,23 @@ export async function processWhatsAppWebhook(payload: { object?: string; entry?:
     }
   }
   return { handled };
+}
+
+/**
+ * Conversas abertas SEM RESPONSÁVEL cuja última mensagem é do cliente (não respondidas):
+ * distribuídas entre os vendedores ativos. Usado ao conectar o número, a cada 5 minutos e pelo botão do administrador.
+ */
+export async function distributePending(db: Db, companyId: string, connectionId?: string | null) {
+  const rows = await db.query<{ id: string; contact_id: string; whatsapp_connection_id: string }>(
+    `select cv.id, cv.contact_id, cv.whatsapp_connection_id from conversations cv
+      where cv.company_id = $1 and cv.assigned_user_id is null and cv.status <> 'closed' and cv.whatsapp_connection_id is not null
+        and ($2::uuid is null or cv.whatsapp_connection_id = $2)
+        and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound'
+      order by cv.last_message_at asc nulls last limit 500`, [companyId, connectionId ?? null]);
+  let n = 0;
+  for (const r of rows) {
+    await distributeIfUnanswered(db, companyId, r.id, r.contact_id, r.whatsapp_connection_id);
+    if (await db.maybeOne(`select 1 from conversations where id = $1 and assigned_user_id is not null`, [r.id])) n++;
+  }
+  return n;
 }

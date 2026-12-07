@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, CircleHelp, Loader2, Stethoscope, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { diagnosticsAction, disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
+import { archiveConversationsAction, diagnosticsAction, disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
 import { fmtDateTime, fmtInt } from "@/lib/format";
 import type { ConnectionRow, DiagnosticItem } from "@/server/services/whatsapp";
 import { QrConnect } from "./qr-connect";
@@ -55,7 +55,9 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
           {c.status !== "disconnected" && <button className="btn btn-secondary btn-sm" disabled={pending} onClick={() => run(() => testConnectionAction(c.id))}>Testar conexão</button>}
           {c.provider !== "evolution" && c.status !== "disconnected" && <button className="btn btn-secondary btn-sm" disabled={pending} onClick={() => run(() => syncTemplatesAction(c.id))}>Sincronizar modelos</button>}
           {canManage && c.status !== "disconnected" && <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => run(() => disconnectAction(c.id), "Desconectar este número? Campanhas não poderão usá-lo até reconectar.")}>Desconectar</button>}
-          {canManage && c.status === "disconnected" && <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => run(() => disconnectAction(c.id, true), "Excluir esta conexão? O histórico de conversas e mensagens é mantido.")}>Excluir</button>}
+          {canManage && <button className="btn btn-secondary btn-sm" disabled={pending} onClick={() => run(() => archiveConversationsAction(c.id),
+            "Arquivar as conversas atuais deste número? Elas saem da Central de Conversas (o histórico continua salvo no contato e nos relatórios). Se o cliente mandar nova mensagem para este número, a conversa volta.")}>Arquivar conversas antigas</button>}
+          {canManage && c.status === "disconnected" && <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => run(() => disconnectAction(c.id, true), "Excluir esta conexão? As conversas deste número saem da Central (o histórico continua salvo no contato e nos relatórios).")}>Excluir</button>}
         </div>
       </div>
       {c.provider === "evolution" && c.status !== "connected" && canManage && (

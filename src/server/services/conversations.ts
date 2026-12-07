@@ -55,7 +55,7 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
                         from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = c.id), '[]') as tags
        from conversations cv join contacts c on c.id = cv.contact_id
        left join users u on u.id = cv.assigned_user_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
-      where cv.company_id = $1 ${visibility(ctx)} ${w.length ? "and " + w.join(" and ") : ""} and ($2::uuid is not null)
+      where cv.company_id = $1 and cv.archived_at is null ${visibility(ctx)} ${w.length ? "and " + w.join(" and ") : ""} and ($2::uuid is not null)
       order by cv.last_message_at desc nulls last limit 300`, p));
 }
 
@@ -199,6 +199,27 @@ export async function getMessageMedia(ctx: AuthContext, messageId: string) {
   if (r.retry) throw new AppError("INTEGRATION", "Não foi possível baixar a mídia do WhatsApp agora. Tente novamente em instantes.");
   if (!r.file) throw notFound("Esta mídia não está mais disponível no WhatsApp. Veja no celular.");
   return { file: r.file, mediaType: r.mediaType, name: r.name };
+}
+
+/** Resumo para o administrador: conversas não respondidas sem vendedor e vendedores ativos. */
+export async function pendingDistribution(ctx: AuthContext) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  if (!isCompanyAdmin(ctx)) return null;
+  return withScope(scopeOf(ctx), (db) => db.one<{ unassigned: number; sellers: number }>(
+    `select (select count(*)::int from conversations cv where cv.company_id = $1 and cv.assigned_user_id is null and cv.status <> 'closed'
+               and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound') as unassigned,
+            (select count(*)::int from company_memberships cm join users u on u.id = cm.user_id and u.is_active
+              where cm.company_id = $1 and cm.is_active and cm.role = 'seller') as sellers`, [companyId]));
+}
+
+/** Distribui agora as conversas não respondidas sem vendedor (botão do administrador). */
+export async function distributePendingNow(ctx: AuthContext) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  if (!isCompanyAdmin(ctx)) throw forbidden("Somente o administrador da empresa distribui conversas.");
+  const { distributePending } = await import("../webhooks/whatsapp");
+  return withScope(scopeOf(ctx), (db) => distributePending(db, companyId));
 }
 
 // ---------------------------------------------------------------------

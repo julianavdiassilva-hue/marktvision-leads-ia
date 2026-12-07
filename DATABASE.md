@@ -98,3 +98,4 @@ npm run db:seed      # cria o administrador geral
 npm run db:reset     # APAGA e recria (somente dev/teste)
 ```
 - `whatsapp_connections.settings.campaigns` (jsonb, padrão verdadeiro): `false` = número reservado só para atendimento, nunca usado em disparos.
+- `conversations.archived_at` (0015): conversa arquivada (número antigo/excluído ou arquivada pelo administrador) — fora da Central; nova mensagem do cliente limpa o campo. Índice `conversations_active_idx`.
