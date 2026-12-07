@@ -243,7 +243,7 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 | Item | Status |
 |---|---|
 | Botões "Baixar modelo (Excel)" e "Baixar modelo (CSV)" na etapa 1 da importação (gerados no navegador, sem custo) | ✅ |
-| Modelo com as colunas reconhecidas automaticamente, 2 linhas de exemplo e aba "Instruções" (Excel) | ✅ |
+| Modelo só com Nome e Telefone (DDD + número, só dígitos — ex.: 91984278889), coluna Telefone como texto no Excel, 2 linhas de exemplo e aba "Instruções" | ✅ |
 | Quadro na tela explicando cada coluna, com exemplo e regras (o que é obrigatório) | ✅ |
 
 ## Publicação com domínio próprio — ✅ preparada (28/11/2026)

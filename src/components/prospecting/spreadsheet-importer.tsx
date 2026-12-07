@@ -53,11 +53,15 @@ async function downloadTemplate(kind: "xlsx" | "csv") {
   } else {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(rows);
+    // coluna Telefone como texto: o Excel não transforma 91984278889 em 9,19843E+10
+    for (let r = 1; r <= 1000; r++) { const ref = XLSX.utils.encode_cell({ r, c: 1 }); ws[ref] = { ...(ws[ref] ?? { v: "" }), t: "s", z: "@" }; }
+    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1000, c: 1 } });
     ws["!cols"] = TEMPLATE_COLUMNS.map((c) => ({ wch: Math.max(14, c.example[0].length + 2) }));
     XLSX.utils.book_append_sheet(wb, ws, "Contatos");
     const help = XLSX.utils.aoa_to_sheet([["Como preencher"], [],
       ["• A primeira linha (cabeçalho) deve ser mantida como está. Cada linha abaixo é um contato."],
-      ["• Preencha pelo menos um destes: Nome, Telefone, E-mail ou Empresa. Para receber campanhas de WhatsApp, informe Telefone ou WhatsApp com DDD."],
+      ["• Preencha o Nome e o Telefone de cada contato."],
+      ["• Telefone: DDD + número, só os números, sem espaço nem traço. Ex.: 91984278889"],
       ["• Apague as 2 linhas de exemplo antes de importar."],
       [`• Até ${MAX_IMPORT_ROWS.toLocaleString("pt-BR")} linhas por arquivo. Contatos que já estão na base são atualizados, sem duplicar.`],
       [], ["Coluna", "O que preencher"], ...TEMPLATE_COLUMNS.map((c) => [c.header, c.hint])]);
@@ -152,12 +156,12 @@ export function SpreadsheetImporter({ lists, team, canLists, canAssign, onDone }
             </div>
           </div>
           <div className="mt-4 overflow-x-auto">
-            <table className="table min-w-[560px]">
+            <table className="table">
               <thead><tr><th>Coluna</th><th>O que preencher</th><th>Exemplo</th></tr></thead>
               <tbody>{TEMPLATE_COLUMNS.map((c) => <tr key={c.header}><td className="font-semibold">{c.header}</td><td className="text-[14px]">{c.hint}</td><td className="text-[14px] text-muted">{c.example[0] || "—"}</td></tr>)}</tbody>
             </table>
           </div>
-          <p className="mt-3 text-[13.5px] text-muted">Obrigatório: pelo menos Nome, Telefone, E-mail ou Empresa em cada linha. Para campanhas de WhatsApp, informe o telefone com DDD. Planilhas com outros nomes de coluna também funcionam: na próxima etapa você associa cada coluna.</p>
+          <p className="mt-3 text-[13.5px] text-muted">Preencha o Nome e o Telefone de cada contato. Telefone com DDD, só números: 91984278889.</p>
         </section>
       )}
 

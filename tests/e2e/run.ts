@@ -328,7 +328,7 @@ async function main() {
       await page.screenshot({ path: `${SHOTS}/10b-importar-modelo.png`, fullPage: true });
       const [csvDl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar modelo (CSV)" }).click()]);
       assert(csvDl.suggestedFilename() === "modelo-importacao-contatos.csv", "nome do CSV do modelo");
-      assert(readFileSync((await csvDl.path())!, "utf8").includes("Nome;Telefone;WhatsApp;Empresa;E-mail"), "cabeçalho do CSV do modelo");
+      assert(readFileSync((await csvDl.path())!, "utf8").startsWith("\ufeffNome;Telefone\r\n"), "cabeçalho do CSV do modelo");
       const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar modelo (Excel)" }).click()]);
       const file = `${SHOTS}/../modelo-baixado.xlsx`;
       await dl.saveAs(file);
@@ -337,7 +337,7 @@ async function main() {
       assert(wb.SheetNames.join(",") === "Contatos,Instruções", "abas do modelo: " + wb.SheetNames);
       await page.getByTestId("file-input").setInputFiles(file);
       await page.getByText("modelo-baixado.xlsx").waitFor();
-      for (const k of ["name", "phone", "whatsapp", "organization", "email", "city", "state", "neighborhood", "address", "category", "notes"])
+      for (const k of ["name", "phone"])
         assert((await page.locator(`#map-${k}`).inputValue()) !== "-1", `coluna ${k} do modelo não reconhecida`);
       await page.getByRole("button", { name: "Gerar prévia" }).click();
       await page.getByRole("button", { name: "Novos: 2" }).waitFor();
