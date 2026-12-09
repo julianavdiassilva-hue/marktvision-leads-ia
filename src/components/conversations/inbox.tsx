@@ -323,11 +323,11 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
               </>}
               <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">
                 {(m.can_edit || m.can_delete) && editing?.id !== m.id && (
-                  <span className="mr-auto flex gap-0.5">
-                    {m.can_edit && <button type="button" className="rounded p-1 hover:bg-black/5 hover:text-brand-dark" title="Editar mensagem (até 15 min após o envio)" aria-label="Editar mensagem" disabled={pending}
-                      onClick={() => setEditing({ id: m.id, text: m.body ?? "" })}><Pencil className="h-3.5 w-3.5" /></button>}
-                    {m.can_delete && <button type="button" className="rounded p-1 hover:bg-black/5 hover:text-danger" title="Apagar para todos" aria-label="Apagar mensagem" disabled={pending}
-                      onClick={() => remove(m)}><Trash2 className="h-3.5 w-3.5" /></button>}
+                  <span className="mr-auto flex gap-1 pr-2">
+                    {m.can_edit && <button type="button" className="inline-flex items-center gap-1 rounded-md border border-black/10 bg-white/70 px-1.5 py-0.5 text-[12px] font-semibold text-brand-dark hover:bg-white" title="Editar mensagem (até 15 min após o envio)" aria-label="Editar mensagem" disabled={pending}
+                      onClick={() => setEditing({ id: m.id, text: m.body ?? "" })}><Pencil className="h-3.5 w-3.5" />Editar</button>}
+                    {m.can_delete && <button type="button" className="inline-flex items-center gap-1 rounded-md border border-black/10 bg-white/70 px-1.5 py-0.5 text-[12px] font-semibold text-danger hover:bg-white" title="Apagar para todos (até 2 dias após o envio)" aria-label="Apagar mensagem" disabled={pending}
+                      onClick={() => remove(m)}><Trash2 className="h-3.5 w-3.5" />Apagar</button>}
                   </span>
                 )}
                 {m.edited_at && !m.deleted_at && <span>editada ·</span>}

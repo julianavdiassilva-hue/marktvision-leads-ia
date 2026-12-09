@@ -268,7 +268,7 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - A aba **Disparos** agora lista todas as conversas abertas pelos disparos (não só quem respondeu), com quem respondeu no topo e selo **Respondeu** / **Aguardando resposta**. Filtro rápido "Todos os enviados" / "Responderam (N)" (`?r=1`). O contador da aba continua contando só quem respondeu.
 
 ## Editar e apagar mensagens enviadas — ✅ (09/12/2026)
-- Central de Conversas: nas mensagens enviadas pela empresa (números por QR Code), ícones **Editar** (texto, até 15 min após o envio — limite do WhatsApp) e **Apagar para todos** (até 2 dias). Edição no próprio balão (Enter salva, Esc cancela).
+- Central de Conversas: nas mensagens enviadas pela empresa (números por QR Code), botões **✏️ Editar** e **🗑️ Apagar** com texto no balão — **Editar** (texto, até 15 min após o envio — limite do WhatsApp) e **Apagar para todos** (até 2 dias). Edição no próprio balão (Enter salva, Esc cancela).
 - Mensagem editada mostra "editada"; apagada mostra "Mensagem apagada" (o texto original fica guardado no banco para histórico). Eventos `message.edited` / `message.deleted`.
 - Quando o cliente (ou o celular da empresa) edita/apaga uma mensagem, a Central atualiza a original em vez de criar mensagem nova.
 - API oficial da Meta não oferece editar/apagar: os ícones não aparecem e o serviço explica.
