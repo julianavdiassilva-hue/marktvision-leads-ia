@@ -87,13 +87,13 @@ describe("Distribuição automática de leads do WhatsApp", () => {
   });
 
   it("pendentes: aviso sem vendedores; ao cadastrar vendedor, as não respondidas são distribuídas", async () => {
-    expect(await pendingDistribution(solo)).toEqual({ unassigned: 1, sellers: 0 });
+    expect(await pendingDistribution(solo)).toEqual({ unassigned: 1, sellers: 0, dispatch: 0 });
     expect(await distributePendingNow(solo)).toBe(0);
     await createUser(solo, { name: "Vera Solo", username: "vera.solo", password: "verasenha1", role: "seller", companyId: soloCompany });
     expect(await distributePendingNow(solo)).toBe(1);
     const vera = await loginAs("vera.solo", "verasenha1");
     expect((await assigneeOf("5591911110020", soloCompany)).assigned_user_id).toBe(vera.user.id);
-    expect(await pendingDistribution(solo)).toEqual({ unassigned: 0, sellers: 1 });
+    expect(await pendingDistribution(solo)).toEqual({ unassigned: 0, sellers: 1, dispatch: 0 });
     expect((await listConversations(vera)).map((c) => c.contact_name)).toEqual(["Cliente Solo"]);
     expect(await pendingDistribution(vera)).toBeNull(); // vendedor não vê o resumo
     await expect(distributePendingNow(vera)).rejects.toMatchObject({ code: "FORBIDDEN" });

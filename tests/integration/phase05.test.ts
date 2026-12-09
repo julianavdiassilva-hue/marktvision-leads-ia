@@ -139,9 +139,9 @@ describe("Fase 05 — envio de campanhas pela fila", () => {
     expect(contacts.find((c) => c.name === "Caio Reis")?.error).toMatch(/não pode receber/);
     const hist = await owner((db) => db.query(`select body, channel, sender_type from messages where campaign_id = $1 and body like 'Olá Ana%'`, [campaignId]));
     expect(hist.rows[0]).toMatchObject({ body: "Olá Ana, aqui é da WhatsApp F5. Podemos conversar?", channel: "api", sender_type: "campaign" });
-    // conversas atribuídas ao vendedor do número
+    // conversa de disparo nasce sem vendedor: quem responder vai para a aba "Disparos" e o administrador direciona
     const conv = await owner((db) => db.query(`select assigned_user_id, origin_campaign_id from conversations where contact_id = $1`, [ids[0]]));
-    expect(conv.rows[0]).toMatchObject({ assigned_user_id: vend.user.id, origin_campaign_id: campaignId });
+    expect(conv.rows[0]).toMatchObject({ assigned_user_id: null, origin_campaign_id: campaignId });
   });
 
   it("sem modelo e com janela de 24h fechada: não envia (regra da Meta)", async () => {

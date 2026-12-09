@@ -264,6 +264,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Aba "Disparos" e etiqueta LEAD BOOT DISPARO — ✅ (09/12/2026, aguardando atualização do servidor)
+- Conversas abertas por disparo nascem sem vendedor. Quem responde vai para a aba **Disparos** (só administradores), com contador, e não entra nas outras abas nem na distribuição automática.
+- A administradora direciona escolhendo o vendedor em "Vendedor responsável"; a conversa vai para a Central do vendedor.
+- Quem responde a um disparo recebe automaticamente a etiqueta **LEAD BOOT DISPARO** (criada na empresa na primeira vez). Migração 0018 aplica a etiqueta a quem já tinha respondido.
+
 ## Rodízio em blocos e delay simples nas campanhas — ✅ (09/12/2026, aguardando atualização do servidor)
 - Novo campo "Rodízio: mensagens por número antes de trocar" (1, 3, 5, 10, 20 ou outro até 50): envia N mensagens por um número e troca automaticamente para o próximo; a posição fica guardada na campanha (continua de onde parou).
 - Delay agora é o tempo entre uma mensagem e a próxima (qualquer número), exatamente o escolhido. O "Ritmo de envio /min" dos números por QR Code saiu da tela (só vale para a API oficial).

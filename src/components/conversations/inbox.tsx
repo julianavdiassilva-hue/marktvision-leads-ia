@@ -24,7 +24,7 @@ type Detail = {
 };
 export type InboxPerms = { isAdmin: boolean; isSeller: boolean; canAi: boolean; canAiMessages: boolean; canCrm: boolean; canTags: boolean };
 
-const FILTERS: [string, string][] = [["mine", "Minhas"], ["all", "Todas"], ["unassigned", "Sem responsável"], ["unread", "Não lidas"], ["closed", "Encerradas"]];
+const FILTERS: [string, string][] = [["mine", "Minhas"], ["all", "Todas"], ["dispatch", "Disparos"], ["unassigned", "Sem responsável"], ["unread", "Não lidas"], ["closed", "Encerradas"]];
 
 const MEDIA_LABEL: Record<string, string> = { image: "Imagem", video: "Vídeo", audio: "Áudio", document: "Documento", sticker: "Figurinha", location: "Localização" };
 
@@ -73,8 +73,8 @@ const timeShort = (d: string | null) => {
     : dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Belem" });
 };
 
-export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }: {
-  list: ConversationRow[]; detail: Detail | null; filter: string; team: Opt[]; tags: (Opt & { color: string })[];
+export function Inbox({ list, detail, filter, team, tags, quickReplies, perms, dispatchCount = 0 }: {
+  list: ConversationRow[]; detail: Detail | null; filter: string; team: Opt[]; tags: (Opt & { color: string })[]; dispatchCount?: number;
   quickReplies: { id: string; shortcut: string; body: string }[]; perms: InboxPerms;
 }) {
   const router = useRouter();
@@ -85,7 +85,7 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
     for (const [k, v] of Object.entries(params)) { if (v) p.set(k, v); else p.delete(k); }
     router.push(`/conversas?${p.toString()}`);
   };
-  const filters = perms.isSeller ? FILTERS.filter(([k]) => k !== "all" && k !== "unassigned") : FILTERS;
+  const filters = perms.isSeller ? FILTERS.filter(([k]) => k !== "all" && k !== "unassigned" && k !== "dispatch") : FILTERS;
 
   return (
     <div className="-mx-4 -my-8 flex h-[calc(100vh-4rem)] border-line bg-white sm:-mx-8 lg:mx-0 lg:my-0 lg:h-[calc(100vh-8rem)] lg:rounded-xl lg:border">
@@ -98,9 +98,16 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms }:
           </form>
           <div className="mt-2 flex gap-1 overflow-x-auto">
             {filters.map(([k, l]) => (
-              <button key={k} onClick={() => go({ f: k, c: null })} className={clsx("whitespace-nowrap rounded-full px-3 py-1 text-[13.5px] font-semibold", filter === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>{l}</button>
+              <button key={k} onClick={() => go({ f: k, c: null })} className={clsx("whitespace-nowrap rounded-full px-3 py-1 text-[13.5px] font-semibold", filter === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>
+                {l}{k === "dispatch" && dispatchCount > 0 && <span data-testid="disparos-count" className={clsx("ml-1.5 rounded-full px-1.5 text-[12px]", filter === k ? "bg-white/25" : "bg-[#E8590C] text-white")}>{dispatchCount}</span>}
+              </button>
             ))}
           </div>
+          {filter === "dispatch" && (
+            <p className="mt-2 rounded-lg bg-[#FFF4E6] px-3 py-2 text-[13px] text-[#9A3412]" data-testid="disparos-ajuda">
+              Leads que responderam aos disparos. Abra a conversa e escolha o vendedor em <b>Vendedor responsável</b>: ela sai daqui e vai para a Central dele, com a etiqueta <b>LEAD BOOT DISPARO</b>.
+            </p>
+          )}
           {!perms.isSeller && (
             <select aria-label="Filtrar por vendedor" className="input mt-2 py-1.5 text-[14px]" value={sp.get("v") ?? ""}
               onChange={(e) => go({ v: e.target.value || null, c: null })}>

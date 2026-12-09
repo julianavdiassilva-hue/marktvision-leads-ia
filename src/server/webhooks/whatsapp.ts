@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
-import { ensureConversation, recordAssignment, resolveAssignee } from "../messaging";
+import { ensureConversation, recordAssignment, resolveAssignee, tagDispatchLead } from "../messaging";
 import { normalizePhone } from "@/lib/phone";
 import { enqueueMediaDownload, MEDIA_TYPES } from "../services/media";
 import type { MediaRef } from "../integrations/whatsapp/provider";
@@ -137,6 +137,8 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
       await db.exec(`update campaign_contacts set status = 'replied', replied_at = coalesce(replied_at, now()) where id = $1`, [cc.id]);
       await db.exec(`update conversations set origin_campaign_id = coalesce(origin_campaign_id, $2) where id = $1`, [convId, cc.campaign_id]);
     }
+    // respondeu a um disparo: etiqueta "LEAD BOOT DISPARO" (fica no contato e aparece na Central)
+    if (cc || (await db.maybeOne(`select 1 from conversations where id = $1 and origin_campaign_id is not null`, [convId]))) await tagDispatchLead(db, conn.company_id, contact.id);
     await db.exec(`update contacts set commercial_status = 'in_progress' where id = $1 and commercial_status in ('new','contacted')`, [contact.id]);
     await recordEvent(db, null, conn.company_id, "contact.replied", { contactId: contact.id, campaignId: cc?.campaign_id ?? null }, { conversation_id: convId });
     // descadastramento solicitado pelo contato
@@ -221,8 +223,8 @@ export async function handleHistory(db: Db, conn: Conn, value: Record<string, un
  * (rodízio) com as mensagens pendentes como "não lidas". Conversas já respondidas ficam como estão.
  */
 export async function distributeIfUnanswered(db: Db, companyId: string, convId: string, contactId: string, connectionId: string) {
-  const c = await db.maybeOne<{ assigned_user_id: string | null; status: string; last_dir: string | null; last_at: string | null; last_body: string | null; pending: number }>(
-    `select cv.assigned_user_id, cv.status,
+  const c = await db.maybeOne<{ assigned_user_id: string | null; status: string; origin_campaign_id: string | null; last_dir: string | null; last_at: string | null; last_body: string | null; pending: number }>(
+    `select cv.assigned_user_id, cv.status, cv.origin_campaign_id,
             (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) as last_dir,
             (select m.created_at from messages m where m.conversation_id = cv.id and m.direction = 'inbound' order by m.created_at desc limit 1) as last_at,
             (select coalesce(m.body, '[mídia]') from messages m where m.conversation_id = cv.id and m.direction = 'inbound' order by m.created_at desc limit 1) as last_body,
@@ -230,6 +232,7 @@ export async function distributeIfUnanswered(db: Db, companyId: string, convId: 
                 and m.created_at > coalesce((select max(o.created_at) from messages o where o.conversation_id = cv.id and o.direction = 'outbound'), '-infinity'::timestamptz)) as pending
        from conversations cv where cv.id = $1`, [convId]);
   if (!c || c.last_dir !== "inbound" || c.assigned_user_id || c.status === "closed") return;
+  if (c.origin_campaign_id) return; // resposta de disparo: o administrador direciona pela aba "Disparos"
   const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
   if (!userId) return;
   await db.exec(`update conversations set assigned_user_id = $2, unread_count = greatest(unread_count, $3), last_inbound_at = coalesce(last_inbound_at, $4) where id = $1`,
@@ -288,6 +291,7 @@ export async function distributePending(db: Db, companyId: string, connectionId?
   const rows = await db.query<{ id: string; contact_id: string; whatsapp_connection_id: string }>(
     `select cv.id, cv.contact_id, cv.whatsapp_connection_id from conversations cv
       where cv.company_id = $1 and cv.assigned_user_id is null and cv.status <> 'closed' and cv.whatsapp_connection_id is not null
+        and cv.origin_campaign_id is null -- respostas de disparo: o administrador direciona
         and ($2::uuid is null or cv.whatsapp_connection_id = $2)
         and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound'
       order by cv.last_message_at asc nulls last limit 500`, [companyId, connectionId ?? null]);

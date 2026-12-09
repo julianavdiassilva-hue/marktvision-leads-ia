@@ -4,6 +4,7 @@ import { closePool } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { createContact } from "@/server/services/contacts";
 import { campaignTransition, getCampaign, saveCampaign, whatsappOptions } from "@/server/services/campaigns";
+import { distributePendingNow, listConversations, pendingDistribution, transferConversation } from "@/server/services/conversations";
 import { setConnectionCampaignUse } from "@/server/services/whatsapp";
 import { runWorkerOnce } from "@/server/jobs/worker";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
@@ -13,7 +14,7 @@ import { ADMIN, loginAs } from "./helpers";
 
 const owner = async <T>(fn: (c: Client) => Promise<T>) => { const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect(); try { return await fn(c); } finally { await c.end(); } };
 const err = async (p: Promise<unknown>) => p.then(() => null, (e) => e as AppError);
-let gestor: AuthContext, companyId: string;
+let gestor: AuthContext, vend: AuthContext, companyId: string;
 const conn: Record<string, string> = {};
 const sends: { instance: string; number: string }[] = [];
 let seq = 0;
@@ -35,6 +36,7 @@ beforeAll(async () => {
     { name: "Gestor Rod", username: "gestor.rod", password: "gestorsenha", role: "company_admin" },
     { name: "Vend Rod", username: "v1.rod", password: "v1senha123", role: "seller" }] })).id;
   gestor = await loginAs("gestor.rod", "gestorsenha");
+  vend = await loginAs("v1.rod", "v1senha123");
   await owner(async (db) => {
     await db.query("begin"); await db.query("select set_config('app.system','on',true)");
     for (const [k, phone] of [["A", "+559130001001"], ["B", "+559130001002"], ["C", "+559130001003"]] as const)
@@ -83,7 +85,7 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     expect((await getCampaign(gestor, id)).campaign).toMatchObject({ status: "completed", sent: 9 });
   });
 
-  it("resposta em qualquer número entra na central, conta na campanha e vai para o vendedor", async () => {
+  it("resposta em qualquer número vai para a aba Disparos com a etiqueta, conta na campanha e o administrador direciona", async () => {
     const c = await owner((db) => db.query(`select c.campaign_id, ct.phone_e164 from campaign_contacts c join contacts ct on ct.id = c.contact_id
       join campaigns ca on ca.id = c.campaign_id where ca.name = 'Rodízio 3' order by ct.name limit 2`));
     // contato que recebeu pelo número B responde no número B
@@ -93,7 +95,23 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     await processEvolutionWebhook({ event: "messages.upsert", instance: "mv-rod-b", data: { key: { remoteJid: `${phone}@s.whatsapp.net`, fromMe: false, id: "RESP-B1" }, pushName: "Lote", message: { conversation: "Tenho interesse!" }, messageTimestamp: Math.floor(Date.now() / 1000) } });
     const conv = await owner((db) => db.query(`select u.name as seller, cv.unread_count from conversations cv left join users u on u.id = cv.assigned_user_id
       join contacts ct on ct.id = cv.contact_id where ct.phone_e164 = $1 and cv.whatsapp_connection_id = $2`, ["+" + phone, conn.B]));
-    expect(conv.rows[0]).toEqual({ seller: "Vend Rod", unread_count: 1 });
+    expect(conv.rows[0]).toEqual({ seller: null, unread_count: 1 }); // não é distribuída sozinha
+    // aba Disparos (só o administrador), etiqueta automática e fora das outras abas
+    const disp = await listConversations(gestor, { filter: "dispatch" });
+    const row = disp.find((x) => x.phone_e164 === "+" + phone)!;
+    expect(row.tags.map((t) => t.name)).toContain("LEAD BOOT DISPARO");
+    expect((await listConversations(gestor, { filter: "all" })).some((x) => x.phone_e164 === "+" + phone)).toBe(false);
+    expect((await pendingDistribution(gestor))).toMatchObject({ unassigned: 0 });
+    expect((await pendingDistribution(gestor))!.dispatch).toBeGreaterThanOrEqual(1);
+    await expect(listConversations(vend, { filter: "dispatch" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // a rotina automática não distribui respostas de disparo
+    await distributePendingNow(gestor);
+    expect((await listConversations(gestor, { filter: "dispatch" })).some((x) => x.id === row.id)).toBe(true);
+    // administradora direciona: sai da aba Disparos e vai para a Central do vendedor, com a etiqueta
+    await transferConversation(gestor, row.id, vend.user.id);
+    expect((await listConversations(gestor, { filter: "dispatch" })).some((x) => x.id === row.id)).toBe(false);
+    const mine = (await listConversations(vend, { filter: "mine" })).find((x) => x.id === row.id)!;
+    expect(mine.tags.map((t) => t.name)).toContain("LEAD BOOT DISPARO");
     const r = await getCampaign(gestor, c.rows[0].campaign_id);
     expect(r.campaign.replies).toBe(1);
     expect(r.byNumber.find((n) => n.display_name === "Número B")!.replies).toBe(1);

@@ -14,7 +14,9 @@ import { parse, requiredText, uuid } from "../validation";
 import { getFile } from "../storage";
 import { downloadMessageMedia, loadMediaMessage, MEDIA_TYPES, MEDIA_UNAVAILABLE, storeMessageMedia } from "./media";
 
-export type ConvFilter = "mine" | "all" | "unassigned" | "unread" | "closed";
+export type ConvFilter = "mine" | "all" | "unassigned" | "unread" | "closed" | "dispatch";
+/** Resposta de disparo ainda não direcionada a um vendedor (aba "Disparos" do administrador). */
+const DISPATCH_WAITING = `(cv.origin_campaign_id is not null and cv.assigned_user_id is null)`;
 export type ConversationRow = {
   id: string; contact_id: string; contact_name: string | null; organization: string | null; phone_e164: string | null;
   last_message_preview: string | null; last_message_at: string | null; unread_count: number; status: string; ai_enabled: boolean;
@@ -40,6 +42,10 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   const filter = f.filter ?? (ctx.role === "seller" ? "mine" : "all");
   const p: unknown[] = [companyId, ctx.user.id];
   const w: string[] = [];
+  if (filter === "dispatch") {
+    if (!isCompanyAdmin(ctx)) throw forbidden("Somente o administrador vê a aba Disparos.");
+    w.push(`${DISPATCH_WAITING} and cv.last_inbound_at is not null`); // só quem respondeu
+  } else if (filter !== "closed") w.push(`not ${DISPATCH_WAITING}`); // fora das outras abas até o administrador direcionar
   if (filter === "mine") w.push(`cv.assigned_user_id = $2`);
   if (filter === "unassigned") w.push(`cv.assigned_user_id is null`);
   if (filter === "unread") w.push(`cv.unread_count > 0`);
@@ -267,9 +273,11 @@ export async function pendingDistribution(ctx: AuthContext) {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "conversations");
   if (!isCompanyAdmin(ctx)) return null;
-  return withScope(scopeOf(ctx), (db) => db.one<{ unassigned: number; sellers: number }>(
-    `select (select count(*)::int from conversations cv where cv.company_id = $1 and cv.assigned_user_id is null and cv.status <> 'closed'
+  return withScope(scopeOf(ctx), (db) => db.one<{ unassigned: number; sellers: number; dispatch: number }>(
+    `select (select count(*)::int from conversations cv where cv.company_id = $1 and cv.assigned_user_id is null and cv.status <> 'closed' and cv.origin_campaign_id is null
                and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound') as unassigned,
+            (select count(distinct cv.contact_id)::int from conversations cv where cv.company_id = $1 and ${DISPATCH_WAITING} and cv.status <> 'closed'
+               and cv.archived_at is null and cv.last_inbound_at is not null) as dispatch,
             (select count(*)::int from company_memberships cm join users u on u.id = cm.user_id and u.is_active
               where cm.company_id = $1 and cm.is_active and cm.role = 'seller') as sellers`, [companyId]));
 }

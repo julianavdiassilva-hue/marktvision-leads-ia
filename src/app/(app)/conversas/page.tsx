@@ -13,7 +13,7 @@ export const metadata = { title: "Conversas" };
 export default async function ConversationsPage({ searchParams }: { searchParams: Promise<{ c?: string; f?: string; q?: string; v?: string }> }) {
   const ctx = await requireModulePage(["conversations"]);
   const sp = await searchParams;
-  const allowed: ConvFilter[] = ctx.role === "seller" ? ["mine", "unread", "closed"] : ["mine", "all", "unassigned", "unread", "closed"];
+  const allowed: ConvFilter[] = ctx.role === "seller" ? ["mine", "unread", "closed"] : ["mine", "all", "dispatch", "unassigned", "unread", "closed"];
   const filter = (allowed.includes(sp.f as ConvFilter) ? sp.f : ctx.role === "seller" ? "mine" : "all") as ConvFilter;
   const [list, team, tags, quickReplies] = await Promise.all([listConversations(ctx, { filter, q: sp.q, sellerId: sp.v }), teamOptions(ctx), listTags(ctx), listQuickReplies(ctx)]);
   const pend = await pendingDistribution(ctx);
@@ -23,7 +23,7 @@ export default async function ConversationsPage({ searchParams }: { searchParams
       <AutoRefresh seconds={5} />
       {pend && <PendingBanner unassigned={pend.unassigned} sellers={pend.sellers} />}
       {isCompanyAdmin(ctx) && sp.v && team.some((t) => t.id === sp.v) && <RedistributePanel from={team.find((t) => t.id === sp.v)!} team={team} />}
-      <Inbox list={list} detail={detail} filter={filter} team={team} tags={tags} quickReplies={quickReplies}
+      <Inbox list={list} detail={detail} filter={filter} team={team} tags={tags} quickReplies={quickReplies} dispatchCount={pend?.dispatch ?? 0}
         perms={{ isAdmin: isCompanyAdmin(ctx), isSeller: ctx.role === "seller", canAi: hasFeature(ctx, "ai_chatbot"), canAiMessages: hasFeature(ctx, "ai_messages"),
           canCrm: hasFeature(ctx, "crm"), canTags: hasFeature(ctx, "tags") }} />
     </>

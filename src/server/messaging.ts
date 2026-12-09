@@ -63,8 +63,9 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
     `select id, origin_campaign_id, assigned_user_id, status from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId]);
   if (existing) {
     if (!existing.origin_campaign_id && originCampaignId) await db.exec(`update conversations set origin_campaign_id = $2 where id = $1`, [existing.id, originCampaignId]);
-    // conversa que ficou sem responsável (ex.: antes de existirem vendedores) recebe um na próxima mensagem
-    if (distribute && !existing.assigned_user_id && existing.status !== "closed") {
+    // conversa que ficou sem responsável (ex.: antes de existirem vendedores) recebe um na próxima mensagem.
+    // Exceção: conversa de DISPARO — a resposta fica na aba "Disparos" e o administrador direciona.
+    if (distribute && !existing.assigned_user_id && existing.status !== "closed" && !existing.origin_campaign_id && !originCampaignId) {
       const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
       if (userId && await db.exec(`update conversations set assigned_user_id = $2 where id = $1 and assigned_user_id is null`, [existing.id, userId]))
         await recordAssignment(db, { companyId, conversationId: existing.id, contactId, userId, reason: "auto" });
@@ -72,12 +73,22 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
     return existing.id;
   }
   const id = randomUUID();
-  const userId = await resolveAssignee(db, companyId, contactId, connectionId, distribute);
+  // conversa aberta por disparo nasce sem vendedor: quem responder vai para a aba "Disparos" (o administrador direciona)
+  const userId = originCampaignId ? null : await resolveAssignee(db, companyId, contactId, connectionId, distribute);
   const created = await db.exec(
     `insert into conversations (id, company_id, contact_id, whatsapp_connection_id, assigned_user_id, origin_campaign_id)
      values ($1,$2,$3,$4,$5,$6) on conflict do nothing`, [id, companyId, contactId, connectionId, userId, originCampaignId ?? null]);
   if (created && userId && distribute) await recordAssignment(db, { companyId, conversationId: id, contactId, userId, reason: "auto" });
   return (await db.one<{ id: string }>(`select id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId])).id;
+}
+
+export const DISPATCH_TAG = { name: "LEAD BOOT DISPARO", color: "#E8590C" };
+
+/** Etiqueta automática de quem respondeu a um disparo de base (criada na empresa na primeira vez). */
+export async function tagDispatchLead(db: Db, companyId: string, contactId: string) {
+  await db.exec(`insert into tags (company_id, name, color) values ($1, $2, $3) on conflict (company_id, lower(name)) do nothing`, [companyId, DISPATCH_TAG.name, DISPATCH_TAG.color]);
+  const t = await db.one<{ id: string }>(`select id from tags where company_id = $1 and lower(name) = lower($2)`, [companyId, DISPATCH_TAG.name]);
+  await db.exec(`insert into contact_tags (company_id, contact_id, tag_id, source) values ($1,$2,$3,'rule') on conflict do nothing`, [companyId, contactId, t.id]);
 }
 
 /** A janela de atendimento de 24h está aberta? (última mensagem do contato há menos de 24h) */

@@ -789,6 +789,38 @@ async function main() {
       await page.getByText(/\+ 1 em rodízio \(troca a cada 5 mensagem\(ns\) · delay 45–90 s\)/).waitFor();
     });
 
+    await step("resposta de disparo vai para a aba Disparos com a etiqueta e a administradora direciona", async () => {
+      const { Client } = await import("pg");
+      const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();
+      // contato que recebeu o disparo da "Campanha Rodízio E2E" pelo número Comercial QR
+      await c.query(`with co as (select id from companies where name = 'Refrigeração Pará'),
+          ct as (insert into contacts (company_id, name, phone_e164) select id, 'Lead Disparo E2E', '+5591955550001' from co returning id, company_id)
+        insert into conversations (company_id, contact_id, whatsapp_connection_id, origin_campaign_id)
+        select ct.company_id, ct.id, w.id, ca.id from ct join whatsapp_connections w on w.company_id = ct.company_id and w.instance_name = 'mv-e2e'
+          join campaigns ca on ca.company_id = ct.company_id and ca.name = 'Campanha Rodízio E2E'`);
+      await c.end();
+      const r = await page.request.post(`${BASE}/api/webhooks/evolution`, { headers: { "x-mv-webhook-secret": "segredo-e2e" },
+        data: { event: "messages.upsert", instance: "mv-e2e", data: { key: { remoteJid: "5591955550001@s.whatsapp.net", fromMe: false, id: "E2E-DISP-1" },
+          pushName: "Lead Disparo E2E", message: { conversation: "Vi a mensagem, quero saber mais" }, messageTimestamp: Math.floor(Date.now() / 1000) } } });
+      assert(r.status() === 200, "webhook recusou: " + r.status());
+      await page.goto(`${BASE}/conversas`);
+      assert(await page.getByRole("button", { name: /Lead Disparo E2E/ }).count() === 0, "resposta de disparo apareceu em Todas");
+      await page.getByTestId("disparos-count").waitFor();
+      await page.getByRole("button", { name: /^Disparos/ }).click();
+      await page.getByTestId("disparos-ajuda").waitFor();
+      await page.getByRole("button", { name: /Lead Disparo E2E/ }).click();
+      await page.getByTestId("chat-messages").getByText("Vi a mensagem, quero saber mais").waitFor();
+      await page.getByText("LEAD BOOT DISPARO").first().waitFor();
+      await page.screenshot({ path: `${SHOTS}/33-aba-disparos.png`, fullPage: true });
+      await page.getByRole("combobox", { name: /Vendedor responsável|Transferir/ }).first().selectOption({ index: 1 });
+      await page.waitForTimeout(1500);
+      await page.goto(`${BASE}/conversas?f=dispatch`);
+      await page.waitForTimeout(500);
+      assert(await page.getByRole("button", { name: /Lead Disparo E2E/ }).count() === 0, "continuou na aba Disparos após direcionar");
+      await page.goto(`${BASE}/conversas?f=all`);
+      await page.getByRole("button", { name: /Lead Disparo E2E/ }).waitFor();
+    });
+
     console.log("Fase 10 — segurança");
     await step("cabeçalhos de segurança e rotas protegidas sem sessão", async () => {
       const r = await fetch(`${BASE}/login`);
