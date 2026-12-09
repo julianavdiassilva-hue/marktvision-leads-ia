@@ -264,6 +264,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Um cliente = uma conversa na Central — ✅ (09/12/2026, aguardando atualização do servidor)
+- Cliente que fala com mais de um número da empresa (atendimento + disparo) aparece uma vez só, com todas as mensagens juntas e o número de cada mensagem indicado.
+- A resposta sai pelo número em que o cliente escreveu por último. Transferir, assumir e encerrar valem para o cliente inteiro.
+- Mensagens do mesmo cliente chegando ao mesmo tempo não criam mais dois cadastros (processamento em fila por empresa).
+
 ## Número real do WhatsApp no lugar do código (@lid) — ✅ (07/12/2026, aguardando atualização do servidor)
 - O WhatsApp identifica parte dos clientes por um código interno (ex.: 111338940547244). O sistema agora busca o telefone real na sessão do servidor de conexão (somente leitura) e mostra o número.
 - Cadastros duplicados do mesmo cliente (um pelo código, outro pelo telefone) são juntados automaticamente, com as conversas unidas.

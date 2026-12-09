@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Um cliente = uma conversa (vários números) — Integração (1) ✅ (total 199/199) · E2E ✅ (69/69)
+Cliente que escreve para o número de disparo e para o de atendimento aparece numa linha só (não lidas somadas, "2 números"), com as mensagens dos dois números juntas e o nome do número em cada uma; a resposta sai pelo número em que ele escreveu por último; transferir e encerrar valem para o cliente inteiro (vendedora passa a ver tudo). Avisos simultâneos da mesma empresa são processados um por vez (sem cadastro duplicado).
+
 ## Número real do cliente (código @lid) — Integração (4) ✅ (total 198/198) · E2E ✅ (69/69)
 Histórico com só o código não usa o código como nome · mensagem ao vivo do mesmo cliente pelo telefone cria outro cadastro; quando a sessão do WhatsApp conhece a correspondência (arquivos `lid-mapping`), a rotina completa o telefone e junta os dois cadastros numa só conversa com as duas mensagens e o nome real · mensagem nova só com o código já chega com o telefone · sem correspondência o contato continua com o código (resposta continua indo para ele) · cliente que começou pelo telefone e responde pelo código (com eco do vendedor pelo código) fica numa só conversa, e aviso repetido do WhatsApp não duplica.
 

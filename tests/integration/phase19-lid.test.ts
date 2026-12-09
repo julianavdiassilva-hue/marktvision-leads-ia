@@ -5,15 +5,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { closePool, SYSTEM, withScope } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
-import { getConversation, listConversations } from "@/server/services/conversations";
+import { getConversation, listConversations, setConversationStatus, transferConversation } from "@/server/services/conversations";
 import { processEvolutionWebhook } from "@/server/webhooks/evolution";
 import { resolveLidContacts } from "@/server/webhooks/whatsapp";
 import type { AuthContext } from "@/server/auth/core";
 import { ADMIN, loginAs } from "./helpers";
 
 const owner = async <T>(fn: (c: Client) => Promise<T>) => { const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect(); try { return await fn(c); } finally { await c.end(); } };
-let gestor: AuthContext;
+let gestor: AuthContext, vendA: AuthContext;
 const instance = "mv-lid-teste";
+const instance2 = "mv-lid-disparo";
 const now = () => Math.floor(Date.now() / 1000);
 let sessionDir = "";
 const contacts = () => withScope(SYSTEM, (db) => db.query<{ id: string; name: string | null; phone_e164: string | null; wa_user_id: string | null }>(
@@ -22,12 +23,16 @@ const contacts = () => withScope(SYSTEM, (db) => db.query<{ id: string; name: st
 beforeAll(async () => {
   const admin = await loginAs(ADMIN.username, ADMIN.password);
   const companyId = (await createCompany(admin, { name: "Código WhatsApp F19", users: [
-    { name: "Gestora Lid", username: "gestor.lid", password: "gestorsenha", role: "company_admin" }] })).id;
+    { name: "Gestora Lid", username: "gestor.lid", password: "gestorsenha", role: "company_admin" },
+    { name: "Vendedora A", username: "vend.a.lid", password: "vendasenha", role: "seller" }] })).id;
   gestor = await loginAs("gestor.lid", "gestorsenha");
+  vendA = await loginAs("vend.a.lid", "vendasenha");
   await owner(async (db) => {
     await db.query("begin"); await db.query("select set_config('app.system','on',true)");
     await db.query(`insert into whatsapp_connections (company_id, provider, connection_mode, display_name, instance_name, status, phone_number)
       values ($1,'evolution','qr','Atendimento',$2,'connected','+559130007777')`, [companyId, instance]);
+    await db.query(`insert into whatsapp_connections (company_id, provider, connection_mode, display_name, instance_name, status, phone_number, settings)
+      values ($1,'evolution','qr','Disparo 2',$2,'connected','+559130008888','{"campaigns":true}')`, [companyId, instance2]);
     await db.query("commit");
   });
   // pasta das sessões do servidor Evolution (Baileys guarda código ↔ número nestes arquivos)
@@ -96,5 +101,25 @@ describe("Cliente identificado pelo código do WhatsApp (@lid)", () => {
     expect(convs).toHaveLength(1);
     const d = await getConversation(gestor, convs[0].id);
     expect(d.messages.map((m) => m.body)).toEqual(["Quando começa a turma?", "Por meio de dezembro", "Certo, obrigado"]);
+  });
+
+  it("cliente que escreve para dois números da empresa aparece como UMA conversa", async () => {
+    const msg = (inst: string, id: string, text: string) => processEvolutionWebhook({ event: "messages.upsert", instance: inst,
+      data: { key: { remoteJid: "5591944443333@s.whatsapp.net", fromMe: false, id }, pushName: "Vihhh", message: { conversation: text }, messageTimestamp: now() } });
+    await msg(instance2, "V1", "Ola");
+    await msg(instance, "V2", "Bom dia");
+    const rows = (await listConversations(gestor, { filter: "all" })).filter((c) => c.contact_name === "Vihhh");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ unread_count: 2, last_message_preview: "Bom dia", connection_name: "2 números" });
+    const d = await getConversation(gestor, rows[0].id);
+    expect(d.conv.connection_name).toBe("Atendimento"); // a resposta sai pelo número em que o cliente escreveu por último
+    expect(d.messages.map((m) => [m.body, m.connection_name])).toEqual([["Ola", "Disparo 2"], ["Bom dia", "Atendimento"]]);
+    // transferir/encerrar vale para o cliente inteiro
+    await transferConversation(gestor, rows[0].id, vendA.user.id);
+    const mine = (await listConversations(vendA, { filter: "mine" })).filter((c) => c.contact_name === "Vihhh");
+    expect(mine).toHaveLength(1);
+    expect((await getConversation(vendA, mine[0].id)).messages).toHaveLength(2);
+    await setConversationStatus(vendA, mine[0].id, "closed");
+    expect((await listConversations(gestor, { filter: "all" })).filter((c) => c.contact_name === "Vihhh")).toHaveLength(0);
   });
 });

@@ -278,7 +278,7 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
               {m.direction === "outbound" && <p className="mb-0.5 flex items-center gap-1 text-[12px] font-semibold text-brand-dark">{m.channel === "business_app" && <Smartphone className="h-3 w-3" />}{m.sender_type === "ai" && <Bot className="h-3 w-3" />}{senderLabel(m)}{m.template_name && ` · modelo ${m.template_name}`}</p>}
               {m.media_state ? <MediaView m={m} /> : m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type] ?? m.media_type}</p>}
               {m.body && !(m.media_type === "document" && m.media_state) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-              <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">{fmtDateTime(m.created_at)}<StatusIcon m={m} /></p>
+              <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">{m.connection_name && <span title="Número da empresa desta mensagem">{m.connection_name} ·</span>}{fmtDateTime(m.created_at)}<StatusIcon m={m} /></p>
               {m.status === "failed" && m.error && <p className="mt-1 text-[12.5px] font-medium text-danger">{m.error}</p>}
             </div>
           </div>

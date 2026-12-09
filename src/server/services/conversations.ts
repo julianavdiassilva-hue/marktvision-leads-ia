@@ -48,15 +48,33 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   if (f.connectionId && uuid.safeParse(f.connectionId).success) { p.push(f.connectionId); w.push(`cv.whatsapp_connection_id = $${p.length}`); }
   // administrador acompanha as conversas de um vendedor específico
   if (isCompanyAdmin(ctx) && f.sellerId && uuid.safeParse(f.sellerId).success) { p.push(f.sellerId); w.push(`cv.assigned_user_id = $${p.length}`); }
-  return withScope(scopeOf(ctx), (db) => db.query<ConversationRow>(
-    `select cv.id, cv.contact_id, c.name as contact_name, c.organization, c.phone_e164, cv.last_message_preview, cv.last_message_at, cv.unread_count,
-            cv.status, cv.ai_enabled, cv.handled_by, cv.assigned_user_id, u.name as assigned_name, w.display_name as connection_name, w.provider,
-            coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) order by t.name)
-                        from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = c.id), '[]') as tags
-       from conversations cv join contacts c on c.id = cv.contact_id
-       left join users u on u.id = cv.assigned_user_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
-      where cv.company_id = $1 and cv.archived_at is null ${visibility(ctx)} ${w.length ? "and " + w.join(" and ") : ""} and ($2::uuid is not null)
-      order by cv.last_message_at desc nulls last limit 300`, p));
+  // um cliente = uma linha: se ele fala com mais de um número da empresa, as conversas aparecem juntas.
+  // A linha abre a conversa do número em que o cliente escreveu por último (é por ele que a resposta sai).
+  const rows = await withScope(scopeOf(ctx), (db) => db.query<ConversationRow & { group_size: number }>(
+    `select x.id, x.contact_id, x.contact_name, x.organization, x.phone_e164, x.g_preview as last_message_preview, x.g_last_at as last_message_at,
+            x.g_unread::int as unread_count, x.status, x.ai_enabled, x.handled_by, x.assigned_user_id, x.assigned_name, x.connection_name, x.provider, x.tags, x.group_size::int
+       from (select cv.id, cv.contact_id, c.name as contact_name, c.organization, c.phone_e164, cv.status, cv.ai_enabled, cv.handled_by, cv.assigned_user_id,
+                    u.name as assigned_name, w.display_name as connection_name, w.provider,
+                    coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) order by t.name)
+                                from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = c.id), '[]') as tags,
+                    row_number() over (partition by cv.contact_id order by cv.last_inbound_at desc nulls last, cv.last_message_at desc nulls last) as rn,
+                    count(*) over (partition by cv.contact_id) as group_size,
+                    sum(cv.unread_count) over (partition by cv.contact_id) as g_unread,
+                    max(cv.last_message_at) over (partition by cv.contact_id) as g_last_at,
+                    first_value(cv.last_message_preview) over (partition by cv.contact_id order by cv.last_message_at desc nulls last) as g_preview
+               from conversations cv join contacts c on c.id = cv.contact_id
+               left join users u on u.id = cv.assigned_user_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+              where cv.company_id = $1 and cv.archived_at is null ${visibility(ctx)} ${w.length ? "and " + w.join(" and ") : ""} and ($2::uuid is not null)) x
+      where x.rn = 1
+      order by x.g_last_at desc nulls last limit 300`, p));
+  return rows.map(({ group_size, ...r }) => ({ ...r, connection_name: group_size > 1 ? `${group_size} números` : r.connection_name }));
+}
+
+/** Conversas ativas do mesmo cliente (um por número de WhatsApp) que o usuário pode ver — tratadas como uma só. */
+async function contactGroup(db: Db, ctx: AuthContext, id: string, contactId: string) {
+  return (await db.query<{ id: string }>(
+    `select cv.id from conversations cv where cv.company_id = $1 and cv.contact_id = $2 and (cv.id = $3 or cv.archived_at is null) ${visibility(ctx)}`,
+    [ctx.company!.id, contactId, id])).map((r) => r.id);
 }
 
 export type MessageRow = {
@@ -64,17 +82,20 @@ export type MessageRow = {
   status: string; error: string | null; channel: string; created_at: string; template_name: string | null;
   /** ready = arquivo guardado; pending = ainda baixando; unavailable = o WhatsApp não entrega mais. */
   media_state: "ready" | "pending" | "unavailable" | null;
+  /** Número da empresa pelo qual a mensagem passou (só quando o cliente fala com mais de um número). */
+  connection_name?: string | null;
 };
 
 export async function getConversation(ctx: AuthContext, id: string) {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "conversations");
   return withScope(scopeOf(ctx), async (db) => {
-    await loadConv(db, ctx, id);
+    const base = await loadConv(db, ctx, id);
+    const group = await contactGroup(db, ctx, id, base.contact_id);
     // abrir a conversa marca como lida
     // só o responsável (ou qualquer um, se a conversa está sem responsável) marca como lida:
     // o administrador pode acompanhar as conversas dos vendedores sem apagar as "não lidas" deles
-    await db.exec(`update conversations set unread_count = 0 where id = $1 and unread_count > 0 and (assigned_user_id is null or assigned_user_id = $2)`, [id, ctx.user.id]);
+    await db.exec(`update conversations set unread_count = 0 where id = any($1::uuid[]) and unread_count > 0 and (assigned_user_id is null or assigned_user_id = $2)`, [group, ctx.user.id]);
     const conv = await db.one<ConversationRow & { origin_campaign_id: string | null; campaign_name: string | null; campaign_number: number | null;
       next_follow_up_at: string | null; last_inbound_at: string | null; whatsapp_connection_id: string | null; notes: string | null; email: string | null;
       city: string | null; commercial_status: string; consent_status: string; window_open: boolean }>(
@@ -88,8 +109,11 @@ export async function getConversation(ctx: AuthContext, id: string) {
       db.query<MessageRow>(
         `select * from (select m.id, m.direction, m.sender_type, u.name as sender_name, m.body, m.media_type, m.status, m.error, m.channel, m.created_at, m.template_name,
                 case when m.media_type not in ('image','video','audio','document','sticker') or m.media_type is null then null
-                     when m.media_url = '${MEDIA_UNAVAILABLE}' then 'unavailable' when m.media_url is not null then 'ready' else 'pending' end as media_state
-           from messages m left join users u on u.id = m.sender_user_id where m.conversation_id = $1 order by m.created_at desc limit 300) x order by created_at`, [id]),
+                     when m.media_url = '${MEDIA_UNAVAILABLE}' then 'unavailable' when m.media_url is not null then 'ready' else 'pending' end as media_state,
+                case when $2 then w.display_name end as connection_name
+           from messages m left join users u on u.id = m.sender_user_id
+           join conversations cv on cv.id = m.conversation_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+          where m.conversation_id = any($1::uuid[]) order by m.created_at desc limit 300) x order by created_at`, [group, group.length > 1]),
       db.query<{ id: string; name: string; color: string }>(`select t.id, t.name, t.color from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = $1 order by t.name`, [conv.contact_id]),
       db.maybeOne<{ id: string; stage_id: string; stage: string; value: string | null; status: string }>(
         `select o.id, o.stage_id, s.name as stage, o.value::text, o.status from opportunities o join pipeline_stages s on s.id = o.stage_id
@@ -278,7 +302,8 @@ export async function transferConversation(ctx: AuthContext, id: string, toUserI
 }
 
 async function applyTransfer(db: Db, ctx: AuthContext, companyId: string, c: { id: string; contact_id: string; assigned_user_id: string | null }, toUserId: string | null, preview?: string | null) {
-  await db.exec(`update conversations set assigned_user_id = $2 where id = $1`, [c.id, toUserId]);
+  await db.exec(`update conversations set assigned_user_id = $3 where company_id = $1 and contact_id = $2 and (id = $4 or archived_at is null)`,
+    [companyId, c.contact_id, toUserId, c.id]); // o cliente inteiro muda de vendedor (todos os números)
   // o contato acompanha a conversa: o novo vendedor passa a vê-lo também em Contatos e CRM
   await db.exec(`update contacts set owner_user_id = $2 where id = $1`, [c.contact_id, toUserId]);
   await db.exec(`update opportunities set owner_user_id = $2 where contact_id = $1 and status = 'open'`, [c.contact_id, toUserId]);
@@ -316,7 +341,10 @@ export async function redistributeConversations(ctx: AuthContext, raw: z.input<t
         order by cv.last_message_at desc nulls last`, [companyId, i.fromUserId]);
     // rodízio equilibrado: cada conversa vai para quem está com menos conversas abertas no momento
     const load = new Map(targets.map((t) => [t.user_id, t.load]));
+    const seen = new Set<string>();
     for (const c of convs) {
+      if (seen.has(c.contact_id)) continue; // o cliente já foi com a outra conversa dele
+      seen.add(c.contact_id);
       const to = [...load.entries()].sort((a, b) => a[1] - b[1])[0][0];
       await applyTransfer(db, ctx, companyId, c, to, c.preview);
       load.set(to, load.get(to)! + 1);
@@ -331,7 +359,8 @@ export async function assumeConversation(ctx: AuthContext, id: string) {
   return withScope(scopeOf(ctx), async (db) => {
     const c = await loadConv(db, ctx, id);
     if (c.assigned_user_id && c.assigned_user_id !== ctx.user.id && !isCompanyAdmin(ctx)) throw forbidden();
-    await db.exec(`update conversations set assigned_user_id = $2, handled_by = 'human', ai_enabled = false where id = $1`, [id, ctx.user.id]);
+    const group = await contactGroup(db, ctx, id, c.contact_id);
+    await db.exec(`update conversations set assigned_user_id = $2, handled_by = 'human', ai_enabled = false where id = any($1::uuid[])`, [group, ctx.user.id]);
     await db.exec(`update contacts set owner_user_id = coalesce(owner_user_id, $2) where id = $1`, [c.contact_id, ctx.user.id]);
     await recordEvent(db, ctx, companyId, "conversation.assumed", { contactId: c.contact_id, entityType: "conversation", entityId: id });
     if (c.assigned_user_id !== ctx.user.id) await recordAssignment(db, { companyId, conversationId: id, contactId: c.contact_id, userId: ctx.user.id, reason: "assumed", by: ctx.user.id });
@@ -353,8 +382,9 @@ export async function setConversationStatus(ctx: AuthContext, id: string, status
   assertCompany(ctx);
   assertFeature(ctx, "conversations");
   return withScope(scopeOf(ctx), async (db) => {
-    await loadConv(db, ctx, id);
-    await db.exec(`update conversations set status = $2, unread_count = case when $2 = 'closed' then 0 else unread_count end where id = $1`, [id, status]);
+    const c = await loadConv(db, ctx, id);
+    const group = await contactGroup(db, ctx, id, c.contact_id);
+    await db.exec(`update conversations set status = $2, unread_count = case when $2 = 'closed' then 0 else unread_count end where id = any($1::uuid[])`, [group, status]);
   });
 }
 

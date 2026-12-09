@@ -93,6 +93,8 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       return { handled: 1 };
     }
     if (ev === "messages.upsert") {
+      // um aviso por vez por empresa: duas mensagens do mesmo cliente chegando juntas não criam dois cadastros
+      await db.exec(`select pg_advisory_xact_lock(hashtext($1))`, [`contatos:${conn.company_id}`]);
       const list = (Array.isArray(p.data) ? p.data : [p.data]) as EvoMessage[];
       let n = 0;
       for (const m of list) {
@@ -115,6 +117,8 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       return { handled: n };
     }
     if (ev === "messages.set") {
+      // um aviso por vez por empresa: duas mensagens do mesmo cliente chegando juntas não criam dois cadastros
+      await db.exec(`select pg_advisory_xact_lock(hashtext($1))`, [`contatos:${conn.company_id}`]);
       // Conversas recentes enviadas pelo WhatsApp ao conectar o número: importadas como histórico
       // (horário original, sem IA). Conversas SEM RESPOSTA (última mensagem do cliente) já vão para os vendedores, em rodízio.
       const list = (Array.isArray(p.data) ? p.data : ((p.data as { messages?: unknown[] })?.messages ?? [])) as EvoMessage[];
