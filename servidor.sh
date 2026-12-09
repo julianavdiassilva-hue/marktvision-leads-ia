@@ -267,6 +267,25 @@ diagnostico() {
   $q "select co.name as empresa, count(*) filter (where cm.role='seller' and cm.is_active and u.is_active) as vendedores_ativos,
              (select count(*) from conversations c where c.company_id = co.id and c.archived_at is null and c.assigned_user_id is null and c.status <> 'closed') as sem_responsavel
         from companies co left join company_memberships cm on cm.company_id = co.id left join users u on u.id = cm.user_id group by co.id order by co.name"
+  titulo "Versão instalada"
+  git log -1 --format='  %h  %cd  %s' --date=format:'%d/%m %H:%M' 2>/dev/null || true
+  titulo "Clientes que aparecem mais de uma vez na Central (últimos 3 dias)"
+  $q "with a as (select cv.contact_id, c.name, c.phone_e164, w.display_name, cv.last_message_at
+                   from conversations cv join contacts c on c.id = cv.contact_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+                  where cv.archived_at is null and cv.status <> 'closed' and cv.last_message_at > now() - interval '3 days'
+                    and c.name is not null and c.name <> 'Contato WhatsApp')
+      select left(name,20) as cliente, count(*) as conversas, count(distinct contact_id) as cadastros,
+             string_agg(distinct coalesce(display_name,'-'), ', ') as numeros,
+             string_agg(case when phone_e164 is null then 'codigo' else 'telefone' end, ',') as tipo,
+             to_char(max(last_message_at) at time zone 'America/Belem','DD/MM HH24:MI') as ultima
+        from a group by name having count(*) > 1 order by max(last_message_at) desc limit 12"
+  titulo "Mensagens repetidas dentro da mesma conversa (últimos 2 dias)"
+  $q "select left(coalesce(m1.body,'[midia]'),25) as mensagem, m1.direction as sentido, m1.channel as canal1, m2.channel as canal2,
+             left(coalesce(m1.provider_message_id,'-'),12) as id1, left(coalesce(m2.provider_message_id,'-'),12) as id2,
+             to_char(m2.created_at at time zone 'America/Belem','DD/MM HH24:MI:SS') as quando
+        from messages m1 join messages m2 on m2.conversation_id = m1.conversation_id and m2.id <> m1.id and m2.created_at >= m1.created_at
+             and m2.direction = m1.direction and m2.body is not distinct from m1.body and m2.created_at - m1.created_at < interval '2 minutes'
+       where m1.created_at > now() - interval '2 days' and m1.id < m2.id order by m2.created_at desc limit 12"
   titulo "Clientes com número oculto pelo WhatsApp (código @lid)"
   $q "select co.name as empresa, count(*) filter (where c.phone_e164 is null and c.whatsapp_e164 is null) as sem_telefone,
              count(*) filter (where c.phone_e164 is not null) as com_telefone_encontrado
