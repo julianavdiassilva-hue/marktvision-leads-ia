@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Rodízio em blocos — Integração (1 novo, 3 ajustados) ✅ (200/200) · E2E atualizado ✅ (69/69)
+Bloco de 2 com 3 números e lotes de 3 mensagens: A A B B C C A A B (continua entre lotes); bloco 0 recusado; bloco 1 alterna A B C. E2E: botão "5 mensagens", resumo "5 mensagens por um número, depois troca", "1 mensagem a cada 20 segundos" e resumo na campanha salva.
+
 ## QR Code mais rápido — Integração (atualizado) ✅ (199/199) · E2E ✅ (69/69)
 Sessão criada com `qrcode: false` (sem a espera fixa do servidor Evolution); o QR vem pela consulta seguinte.
 

@@ -86,9 +86,14 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
                 aria-label={`Usar ${c.display_name} nos disparos`} onChange={(e) => run(() => setCampaignUseAction(c.id, e.target.checked))} />
               <span>Usar este número nos disparos<span className="block text-[13px] text-muted">Desmarque no número principal (oficial) para ele só atender e nunca disparar.</span></span>
             </label>
-            <label className="label" htmlFor={`rate-${c.id}`}>Ritmo de envio das campanhas</label>
-            <div className="flex gap-2"><input id={`rate-${c.id}`} className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} /><span className="self-center text-[14px] text-muted">/min</span></div>
-            <button className="btn btn-secondary btn-sm mt-2" disabled={pending} onClick={() => run(() => setRateAction(c.id, Number(rate)))}>Salvar ritmo</button>
+            {c.provider === "evolution" ? (
+              // QR Code: o tempo entre mensagens e o rodízio são escolhidos em cada campanha (etapa "WhatsApp")
+              <p className="text-[13px] text-muted">O tempo entre as mensagens (delay) e quantas mensagens cada número envia antes de trocar são definidos em cada campanha, na etapa “WhatsApp”.</p>
+            ) : <>
+              <label className="label" htmlFor={`rate-${c.id}`}>Ritmo de envio das campanhas</label>
+              <div className="flex gap-2"><input id={`rate-${c.id}`} className="input" inputMode="numeric" value={rate} onChange={(e) => setRate(e.target.value)} /><span className="self-center text-[14px] text-muted">/min</span></div>
+              <button className="btn btn-secondary btn-sm mt-2" disabled={pending} onClick={() => run(() => setRateAction(c.id, Number(rate)))}>Salvar ritmo</button>
+            </>}
           </div>
         </div>
       )}

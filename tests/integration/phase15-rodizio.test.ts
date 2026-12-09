@@ -55,18 +55,32 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     expect((await err(saveCampaign(gestor, { name: "X", whatsappConnectionId: conn.A, delayMin: 1, delayMax: 10, messageBody: "Oi" })))?.code).toBe("VALIDATION");
     expect((await err(saveCampaign(gestor, { name: "X", extraConnectionIds: [conn.B], messageBody: "Oi" })))?.message).toMatch(/número principal/);
     const ok = await saveCampaign(gestor, { name: "Config", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.A, conn.B], delayMin: 15, delayMax: 30, messageBody: "Oi" });
-    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.B], delayMin: 15, delayMax: 30 });
+    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.B], delayMin: 15, delayMax: 30, blockSize: 5 });
   });
 
   it("mensagens alternam entre os 3 números (A, B, C, A, B, C)", async () => {
     const ids = await contacts("Lote", 6);
-    const id = (await saveCampaign(gestor, { name: "Rodízio 3", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Olá {{primeiro_nome}}!", contactIds: ids })).id;
+    const id = (await saveCampaign(gestor, { delayMin: 3, delayMax: 3, blockSize: 1, name: "Rodízio 3", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Olá {{primeiro_nome}}!", contactIds: ids })).id;
     await campaignTransition(gestor, id, "start");
     await runWorkerOnce();
     expect(sends.map((s) => s.instance)).toEqual(["mv-rod-a", "mv-rod-b", "mv-rod-c", "mv-rod-a", "mv-rod-b", "mv-rod-c"]);
     const r = await getCampaign(gestor, id);
     expect(r.campaign).toMatchObject({ status: "completed", sent: 6 });
     expect(r.byNumber.map((n) => [n.display_name, n.sent]).sort()).toEqual([["Número A", 2], ["Número B", 2], ["Número C", 2]]);
+  });
+
+  it("rodízio em blocos: N mensagens por número e troca; continua de onde parou no lote seguinte", async () => {
+    await expect(saveCampaign(gestor, { name: "X", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B], blockSize: 0, messageBody: "Oi" })).rejects.toMatchObject({ code: "VALIDATION" });
+    const ids = (await owner((db) => db.query(`insert into contacts (company_id, name, phone_e164) select $1, 'Bloco ' || g, '+5591987' || lpad(g::text, 6, '0') from generate_series(1,9) g returning id`, [companyId]))).rows.map((r) => r.id as string);
+    // delay de 20 s → lote de 3 mensagens por rodada (o que cabe em 1 minuto)
+    const id = (await saveCampaign(gestor, { name: "Blocos", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], delayMin: 20, delayMax: 20, blockSize: 2, messageBody: "Oi", contactIds: ids })).id;
+    await campaignTransition(gestor, id, "start");
+    for (let i = 0; i < 3; i++) {
+      await runWorkerOnce();
+      await owner((db) => db.query(`update jobs set run_at = now() where type = 'campaign.dispatch' and status = 'pending'`));
+    }
+    expect(sends.map((s) => s.instance.slice(-1))).toEqual(["a", "a", "b", "b", "c", "c", "a", "a", "b"]);
+    expect((await getCampaign(gestor, id)).campaign).toMatchObject({ status: "completed", sent: 9 });
   });
 
   it("resposta em qualquer número entra na central, conta na campanha e vai para o vendedor", async () => {
@@ -89,7 +103,7 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     const [id1, id2] = await contacts("Fiel", 2);
     // Fiel 1 já conversou com o número C antes da campanha
     await processEvolutionWebhook({ event: "messages.upsert", instance: "mv-rod-c", data: { key: { remoteJid: "5591985000001@s.whatsapp.net", fromMe: false, id: "OLD-C1" }, pushName: "Fiel 1", message: { conversation: "oi" }, messageTimestamp: Math.floor(Date.now() / 1000) } });
-    const id = (await saveCampaign(gestor, { name: "Fiéis", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: [id1, id2] })).id;
+    const id = (await saveCampaign(gestor, { delayMin: 3, delayMax: 3, name: "Fiéis", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: [id1, id2] })).id;
     await campaignTransition(gestor, id, "start");
     await runWorkerOnce();
     expect(sends.find((s) => s.number === "5591985000001")!.instance).toBe("mv-rod-c");
@@ -98,12 +112,12 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
   it("número desconectado é pulado; a campanha continua pelos outros e só pausa se todos caírem", async () => {
     await setStatus("A", "disconnected");
     const ids = await owner((db) => db.query(`insert into contacts (company_id, name, phone_e164) select $1, 'Extra ' || g, '+5591986' || lpad(g::text, 6, '0') from generate_series(1,4) g returning id`, [companyId]));
-    const id = (await saveCampaign(gestor, { name: "Sem A", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: ids.rows.map((r) => r.id) })).id;
+    const id = (await saveCampaign(gestor, { delayMin: 3, delayMax: 3, blockSize: 1, name: "Sem A", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: ids.rows.map((r) => r.id) })).id;
     await campaignTransition(gestor, id, "start"); // principal desconectado, mas há outros conectados
     await runWorkerOnce();
     expect(new Set(sends.map((s) => s.instance))).toEqual(new Set(["mv-rod-b", "mv-rod-c"]));
     await setStatus("B", "disconnected"); await setStatus("C", "disconnected");
-    const id2 = (await saveCampaign(gestor, { name: "Todos fora", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: [ids.rows[0].id] })).id;
+    const id2 = (await saveCampaign(gestor, { delayMin: 3, delayMax: 3, name: "Todos fora", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.C], messageBody: "Oi", contactIds: [ids.rows[0].id] })).id;
     expect((await err(campaignTransition(gestor, id2, "start")))?.message).toMatch(/Nenhum dos números/);
     await setStatus("A", "connected"); await setStatus("B", "connected"); await setStatus("C", "connected");
   });
@@ -114,7 +128,7 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     expect((await err(saveCampaign(gestor, { name: "Com A", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B], messageBody: "Oi" })))?.message).toMatch(/reservado só para atendimento/);
     expect((await err(saveCampaign(gestor, { name: "Com A extra", whatsappConnectionId: conn.B, extraConnectionIds: [conn.A], messageBody: "Oi" })))?.message).toMatch(/reservado/);
     const ok = await saveCampaign(gestor, { name: "Só B e C", whatsappConnectionId: conn.B, extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, messageBody: "Oi" });
-    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10 });
+    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, blockSize: 5 });
     await setConnectionCampaignUse(gestor, conn.A, true);
   });
 });

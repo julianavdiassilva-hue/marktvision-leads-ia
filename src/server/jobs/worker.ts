@@ -13,7 +13,7 @@ import { metaOnboarding } from "../integrations/whatsapp/meta";
 import { distributePending, processWhatsAppWebhook, resolveLidContacts } from "../webhooks/whatsapp";
 import { processEvolutionWebhook } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
-import { dispatchSettings } from "@/lib/dispatch";
+import { dispatchSettings, nextInRotation } from "@/lib/dispatch";
 import { runCrmAutomations } from "../services/crm-automations";
 import { aiReplyJob } from "../services/ai-agent";
 import { mediaJob } from "../services/media";
@@ -50,12 +50,12 @@ async function dispatchCampaign(job: Job): Promise<Result> {
     await db.exec(`update campaign_contacts set status = 'failed', error = 'Envio interrompido: situação incerta, não reenviado para evitar duplicidade'
                     where campaign_id = $1 and status = 'sending' and queued_at < now() - interval '${STUCK_MINUTES} minutes'`, [campaignId]);
     const limits = await companyLimits(db, c.company_id);
-    // QR Code: intervalo por número (o maior entre o da campanha e o limite por minuto do número);
-    // lote ≈ o que cabe em 1 minuto com todos os números em rodízio. API oficial: limite por minuto do número.
+    // QR Code: o delay da campanha é o tempo entre uma mensagem e a próxima; lote ≈ o que cabe em 1 minuto.
+    // API oficial: limite por minuto do número.
     const unofficialBatch = conn.provider === "evolution";
-    const perNumberMin = unofficialBatch ? Math.max(ds.delayMin, ...conns.map((w) => 60 / Math.max(1, w.settings?.per_minute ?? 10))) : 0;
-    const perNumberMax = Math.max(perNumberMin, ds.delayMax);
-    let budget = unofficialBatch ? Math.max(1, Math.ceil((60 * conns.length) / ((perNumberMin + perNumberMax) / 2))) : conn.settings?.per_minute ?? 20;
+    const perNumberMin = unofficialBatch ? ds.delayMin : 0;
+    const perNumberMax = unofficialBatch ? ds.delayMax : 0;
+    let budget = unofficialBatch ? Math.max(1, Math.ceil(60 / ((perNumberMin + perNumberMax) / 2))) : conn.settings?.per_minute ?? 20;
     if (limits.max_messages_month != null) {
       const used = await db.maybeOne<{ value: string }>(`select value::text from usage_counters where company_id = $1 and metric = 'messages_sent' and period = date_trunc('month', now())::date`, [c.company_id]);
       const left = limits.max_messages_month - Number(used?.value ?? 0);
@@ -75,12 +75,11 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       const t = await db.maybeOne<{ name: string; language: string; components: { type: string; text?: string }[] }>(`select name, language, components from whatsapp_templates where id = $1`, [c.template_id]);
       if (t) template = { name: t.name, language: t.language, body: t.components.find((x) => x.type === "BODY")?.text ?? "" };
     }
-    return { c, items, template, provider: conn.provider, connIds: unofficialBatch ? conns.map((w) => w.id) : [conn.id], gap: [perNumberMin, perNumberMax] as const };
+    return { c, items, template, provider: conn.provider, connIds: unofficialBatch ? conns.map((w) => w.id) : [conn.id], gap: [perNumberMin, perNumberMax] as const, blockSize: ds.blockSize };
   });
   if (!claim) return;
-  const { c, items, template, provider, connIds, gap } = claim;
+  const { c, items, template, provider, connIds, gap, blockSize } = claim;
   const unofficial = provider === "evolution";
-  let turn = 0; // rodízio: 1ª mensagem do número A, 2ª do B, 3ª do C...
 
   // 2) envia cada item em sua própria transação
   for (const it of items) {
@@ -101,7 +100,15 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       const known = connIds.length > 1 ? await db.maybeOne<{ id: string }>(
         `select whatsapp_connection_id as id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = any($3::uuid[])
           order by last_message_at desc nulls last limit 1`, [c.company_id, it.contact_id, connIds]) : null;
-      const connectionId = known?.id ?? connIds[turn++ % connIds.length];
+      // rodízio em blocos: N mensagens por um número, depois troca para o próximo (posição guardada na campanha,
+      // continua de onde parou entre lotes e após reinícios)
+      let connectionId = known?.id ?? connIds[0];
+      if (!known && connIds.length > 1) {
+        const cur = await db.one<{ rot: { conn?: string; n?: number } | null }>(`select settings->'rotation' as rot from campaigns where id = $1 for update`, [campaignId]);
+        const next = nextInRotation(connIds, cur.rot, blockSize);
+        connectionId = next.conn;
+        await db.exec(`update campaigns set settings = jsonb_set(settings, '{rotation}', $2::jsonb) where id = $1`, [campaignId, JSON.stringify(next)]);
+      }
       const convId = await ensureConversation(db, c.company_id, it.contact_id, connectionId, campaignId);
       let body: string; let tpl: { name: string; language: string; params: string[] } | null = null;
       if (template) {
@@ -126,11 +133,10 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       return false;
     });
     if (stop) return;
-    // conexão não oficial: intervalo aleatório POR NÚMERO (configurado na campanha) para reduzir o risco de bloqueio.
-    // Com N números em rodízio, a espera entre mensagens consecutivas é o intervalo dividido por N.
+    // conexão não oficial: espera o delay da campanha (aleatório entre o mínimo e o máximo) antes da próxima mensagem
     if (unofficial && process.env.NODE_ENV !== "test" && !process.env.VITEST) {
-      const perNumber = gap[0] + Math.random() * (gap[1] - gap[0]);
-      await new Promise((r) => setTimeout(r, (perNumber / connIds.length) * 1000));
+      const wait = gap[0] + Math.random() * (gap[1] - gap[0]);
+      await new Promise((r) => setTimeout(r, wait * 1000));
     }
   }
 

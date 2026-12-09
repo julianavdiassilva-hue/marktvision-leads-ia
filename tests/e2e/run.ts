@@ -772,8 +772,11 @@ async function main() {
       await page.getByLabel("Disparar pelo número Comercial QR").check();
       await page.getByLabel("Disparar pelo número Disparos 2").check();
       await page.getByTestId("ordem-rodizio").getByText(/Comercial QR → Disparos 2 → Comercial QR/).waitFor();
+      // rodízio em blocos: 5 mensagens por número e troca
+      await page.getByTestId("bloco-rodizio").getByRole("button", { name: "5 mensagens" }).click();
+      await page.getByTestId("ordem-rodizio").getByText(/5 mensagens por um número, depois troca/).waitFor();
       await page.getByRole("button", { name: "20 segundos" }).click();
-      assert((await page.getByTestId("ritmo").innerText()).includes("a cada 20 segundos"), "delay fixo de 20 s não aplicado");
+      assert((await page.getByTestId("ritmo").innerText()).includes("1 mensagem a cada 20 segundos"), "delay fixo de 20 s não aplicado");
       await page.getByRole("button", { name: /Mais seguro/ }).click();
       const ritmo = await page.getByTestId("ritmo").innerText();
       assert(ritmo.includes("2 número(s) conectado(s)") && ritmo.includes("45–90"), "resumo do ritmo incorreto: " + ritmo);
@@ -783,7 +786,7 @@ async function main() {
       await page.waitForTimeout(800);
       await page.goto(`${BASE}/campanhas`);
       await page.getByRole("link", { name: /Campanha Rodízio E2E/ }).first().click();
-      await page.getByText(/\+ 1 em rodízio \(intervalo 45–90 s por número\)/).waitFor();
+      await page.getByText(/\+ 1 em rodízio \(troca a cada 5 mensagem\(ns\) · delay 45–90 s\)/).waitFor();
     });
 
     console.log("Fase 10 — segurança");

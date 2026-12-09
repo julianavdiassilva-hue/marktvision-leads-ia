@@ -7,7 +7,7 @@ import { assertCompany, assertFeature, scopeOf } from "../guards";
 import { recordEvent } from "../events";
 import { optionalText, parse, requiredText, uuid } from "../validation";
 import { unknownVars } from "@/lib/template";
-import { DEFAULT_DELAY, DELAY_LIMITS, MAX_ROTATION_NUMBERS, dispatchSettings } from "@/lib/dispatch";
+import { BLOCK_LIMITS, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, MAX_ROTATION_NUMBERS, dispatchSettings } from "@/lib/dispatch";
 
 export const CAMPAIGN_STATUS_LABEL: Record<string, string> = {
   draft: "Rascunho", scheduled: "Programada", running: "Em andamento", paused: "Pausada", completed: "Concluída", cancelled: "Cancelada",
@@ -28,6 +28,7 @@ const draftSchema = z.object({
   extraConnectionIds: z.array(uuid).max(MAX_ROTATION_NUMBERS - 1, `Use no máximo ${MAX_ROTATION_NUMBERS} números na mesma campanha.`).default([]),
   delayMin: z.coerce.number().int().min(DELAY_LIMITS.min, `O intervalo mínimo é de ${DELAY_LIMITS.min} segundos.`).max(DELAY_LIMITS.max).default(DEFAULT_DELAY.min),
   delayMax: z.coerce.number().int().min(DELAY_LIMITS.min).max(DELAY_LIMITS.max, `O intervalo máximo é de ${DELAY_LIMITS.max} segundos.`).default(DEFAULT_DELAY.max),
+  blockSize: z.coerce.number().int().min(BLOCK_LIMITS.min, "Envie pelo menos 1 mensagem por número antes de trocar.").max(BLOCK_LIMITS.max, `No máximo ${BLOCK_LIMITS.max} mensagens por número antes de trocar.`).default(DEFAULT_BLOCK),
 }).refine((v) => v.delayMin <= v.delayMax, { message: "O intervalo mínimo não pode ser maior que o máximo.", path: ["delayMin"] });
 export type DraftInput = z.input<typeof draftSchema>;
 
@@ -88,7 +89,7 @@ export async function saveCampaign(ctx: AuthContext, raw: DraftInput, id?: strin
         [companyId, [i.whatsappConnectionId, ...extras]]);
       if (reserved) throw invalid(`O número "${reserved.display_name}" está reservado só para atendimento e não faz disparos. Escolha outro ou libere em WhatsApp Comercial.`);
     }
-    const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax };
+    const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax, blockSize: i.blockSize };
     let campaignId = id;
     let status = "draft";
     if (id) {

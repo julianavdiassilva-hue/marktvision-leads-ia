@@ -31,7 +31,7 @@ export default async function CampaignResults({ params, searchParams }: { params
             <span className="rounded-md bg-brand-light px-2 py-0.5 text-[15px] font-bold text-brand-dark">{String(c.number).padStart(2, "0")}</span>
             <h1 className="text-[28px] font-bold tracking-tight">{c.name}</h1><CampaignStatus status={c.status} />
           </div>
-          <p className="mt-1 text-[15.5px] text-muted">Lista: {c.list_name ?? "seleção própria"} · WhatsApp: {c.connection_name ?? "não definido"}{rotation.extraConnectionIds.length > 0 && ` + ${rotation.extraConnectionIds.length} em rodízio (intervalo ${rotation.delayMin}–${rotation.delayMax} s por número)`} · {MODE[c.response_mode]}
+          <p className="mt-1 text-[15.5px] text-muted">Lista: {c.list_name ?? "seleção própria"} · WhatsApp: {c.connection_name ?? "não definido"}{rotation.extraConnectionIds.length > 0 && ` + ${rotation.extraConnectionIds.length} em rodízio (troca a cada ${rotation.blockSize} mensagem(ns) · delay ${rotation.delayMin === rotation.delayMax ? rotation.delayMin : `${rotation.delayMin}–${rotation.delayMax}`} s)`} · {MODE[c.response_mode]}
             {c.started_at && ` · iniciada em ${fmtDateTime(c.started_at)}`}{c.scheduled_at && ` · programada para ${fmtDateTime(c.scheduled_at)}`}</p>
         </div>
         <CampaignActions c={c} />

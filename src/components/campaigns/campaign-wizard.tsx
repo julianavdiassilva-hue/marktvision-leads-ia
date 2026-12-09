@@ -15,7 +15,7 @@ import { renderTemplate, TEMPLATE_VARS } from "@/lib/template";
 import { formatPhone } from "@/lib/phone";
 import { fmtInt } from "@/lib/format";
 import type { ContactLite } from "@/server/services/campaigns";
-import { DEFAULT_DELAY, DELAY_LIMITS, DELAY_PRESETS, MAX_ROTATION_NUMBERS, perHour } from "@/lib/dispatch";
+import { BLOCK_CHIPS, BLOCK_LIMITS, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, DELAY_PRESETS, MAX_ROTATION_NUMBERS, perHour } from "@/lib/dispatch";
 
 type Opt = { id: string; name: string };
 type Conn = { id: string; display_name: string; phone_number: string | null; status: string; provider?: string; campaigns?: boolean };
@@ -24,7 +24,7 @@ export type WizardInitial = {
   id?: string; status?: string; name: string; listId: string | null; scriptId: string | null; messageBody: string;
   whatsappConnectionId: string | null; responseMode: "human" | "ai" | "ai_then_human"; contacts: ContactLite[]; contactIds: string[];
   templateId: string | null; templateParams: string[];
-  extraConnectionIds: string[]; delayMin: number; delayMax: number;
+  extraConnectionIds: string[]; delayMin: number; delayMax: number; blockSize?: number;
 };
 type Template = { id: string; connection_id: string; name: string; language: string; body: string; params: number };
 export type WizardPerms = { google: boolean; googleConfigured: boolean; searchProvider?: "google" | "osm"; import: boolean; lists: boolean; aiMessages: boolean; broadcasts: boolean; canAssign: boolean };
@@ -47,6 +47,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
   const [connId, setConnId] = useState<string | null>(initial.whatsappConnectionId ?? connections.find((c) => c.status === "connected" && c.campaigns !== false)?.id ?? null);
   const [extras, setExtras] = useState<string[]>(initial.extraConnectionIds ?? []);
   const [delay, setDelay] = useState({ min: initial.delayMin ?? DEFAULT_DELAY.min, max: initial.delayMax ?? DEFAULT_DELAY.max });
+  const [block, setBlock] = useState(initial.blockSize ?? DEFAULT_BLOCK);
   const primary = connections.find((c) => c.id === connId);
   const qrPrimary = primary?.provider === "evolution";
   const rotation = qrPrimary ? extras.filter((id) => id !== connId && connections.some((c) => c.id === id && c.provider === "evolution")) : [];
@@ -79,7 +80,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
 
   const payload = () => ({ name, listId, scriptId, messageBody: body, whatsappConnectionId: connId, responseMode: mode, contactIds: [...selected],
     templateId: tpl?.id ?? null, templateParams: tpl ? Array.from({ length: tpl.params }, (_, i) => tplParams[i] || "primeiro_nome") : [],
-    extraConnectionIds: rotation, delayMin: delay.min, delayMax: delay.max });
+    extraConnectionIds: rotation, delayMin: delay.min, delayMax: delay.max, blockSize: block });
   const save = async (silent = false) => {
     if (!name.trim()) { setStep(0); setMsg({ ok: false, text: "Informe o nome da campanha." }); return null; }
     const r = await saveCampaignAction(payload(), campaignId);
@@ -173,15 +174,18 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
         )}
 
         {step === 4 && (
-          <StepBox title="5. WhatsApp: números e intervalo" desc="Escolha quais números fazem os disparos (rodízio: uma mensagem sai por um número, a próxima por outro) e o tempo de espera entre as mensagens.">
+          <StepBox title="5. WhatsApp: números e intervalo" desc="Escolha quais números fazem os disparos, quantas mensagens cada um envia antes de trocar (rodízio) e o tempo de espera entre uma mensagem e outra.">
             {connections.length === 0 ? (
               <Alert tone="amber">Nenhum número de WhatsApp conectado. Conecte em <Link href="/whatsapp" className="underline">WhatsApp Comercial</Link> pelo botão “Conectar WhatsApp”. Você pode salvar o rascunho e iniciar depois.</Alert>
             ) : (
               <NumberPicker connections={connections} selected={connId ? [connId, ...rotation] : []}
-                onChange={(ids) => { setConnId(ids[0] ?? null); setExtras(ids.slice(1)); if (ids[0] !== connId) setTemplateId(null); }} />
+                block={block} onChange={(ids) => { setConnId(ids[0] ?? null); setExtras(ids.slice(1)); if (ids[0] !== connId) setTemplateId(null); }} />
             )}
             {(qrPrimary || (!connId && connections.some((c) => c.provider === "evolution"))) && (
-              <DelaySettings connections={connections} selected={connId ? [connId, ...rotation] : []} delay={delay} onDelay={setDelay} />
+              <>
+                {rotation.length > 0 && <BlockSettings block={block} onBlock={setBlock} />}
+                <DelaySettings connections={connections} selected={connId ? [connId, ...rotation] : []} delay={delay} onDelay={setDelay} />
+              </>
             )}
             {connId && connections.find((c) => c.id === connId)?.provider !== "evolution" && (
               <div className="mt-6 rounded-xl border border-line bg-surface p-4">
@@ -252,7 +256,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
 
 /** Números extras em rodízio (QR Code) e intervalo entre mensagens por número. */
 /** Números que fazem os disparos: marque um ou mais (QR Code) — a ordem marcada é a ordem do rodízio. */
-function NumberPicker({ connections, selected, onChange }: { connections: Conn[]; selected: string[]; onChange: (ids: string[]) => void }) {
+function NumberPicker({ connections, selected, block, onChange }: { connections: Conn[]; selected: string[]; block: number; onChange: (ids: string[]) => void }) {
   const byId = (id: string) => connections.find((c) => c.id === id);
   const toggle = (c: Conn) => {
     if (selected.includes(c.id)) return onChange(selected.filter((x) => x !== c.id));
@@ -284,7 +288,7 @@ function NumberPicker({ connections, selected, onChange }: { connections: Conn[]
       </div>
       {selected.length > 1 && (
         <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-[14px]" data-testid="ordem-rodizio">
-          Rodízio: {selected.map((id) => byId(id)?.display_name).join(" → ")} → {byId(selected[0])?.display_name}… (1ª mensagem pelo 1º número, 2ª pelo 2º e assim por diante)
+          Rodízio: {selected.map((id) => byId(id)?.display_name).join(" → ")} → {byId(selected[0])?.display_name}… ({block === 1 ? "1 mensagem por número e troca" : `${block} mensagens por um número, depois troca para o próximo`})
         </p>
       )}
       <p className="mt-3 text-[13.5px] text-muted">
@@ -309,7 +313,7 @@ function DelaySettings({ connections, selected, delay, onDelay }: {
   return (
     <div className="mt-6 rounded-xl border border-line bg-surface p-4">
       <p className="text-[16px] font-bold">Tempo entre uma mensagem e outra (delay)</p>
-      <p className="mb-3 mt-1 text-[14px] text-muted">Quanto tempo cada número espera antes de enviar a próxima mensagem. Quanto maior, menor o risco de bloqueio.</p>
+      <p className="mb-3 mt-1 text-[14px] text-muted">Quanto tempo o sistema espera depois de enviar uma mensagem para enviar a próxima (vale para todos os números). Quanto maior, menor o risco de bloqueio.</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Tempo entre mensagens">
         {DELAY_CHIPS.map((v) => (
           <button key={v} type="button" onClick={() => onDelay({ min: v, max: v })} aria-pressed={delay.min === v && delay.max === v}
@@ -336,10 +340,31 @@ function DelaySettings({ connections, selected, delay, onDelay }: {
       {delay.min > delay.max
         ? <p role="alert" className="mt-2 text-[14px] font-medium text-danger">O mínimo não pode ser maior que o máximo.</p>
         : <p className="mt-3 text-[14px]" data-testid="ritmo">
-            Com <b>{active || 1} número(s) conectado(s)</b>: cerca de <b>{fmtInt(perHour(active || 1, delay.min, delay.max))} mensagens por hora</b> no total;
-            cada número envia 1 mensagem a cada {delay.min === delay.max ? `${delay.min}` : `${delay.min}–${delay.max}`} segundos.
+            Sai <b>1 mensagem a cada {delay.min === delay.max ? `${delay.min}` : `${delay.min}–${delay.max}`} segundos</b>: cerca de <b>{fmtInt(perHour(delay.min, delay.max))} mensagens por hora</b> no total,
+            com <b>{active || 1} número(s) conectado(s)</b> se revezando.
           </p>}
       <p className="mt-2 text-[13px] text-muted">Dica: variar o tempo (ex.: 20 a 40 s) parece mais natural para o WhatsApp do que um tempo sempre igual. Envie só para quem autorizou; quem responder "SAIR" é descadastrado.</p>
+    </div>
+  );
+}
+
+/** Rodízio em blocos: quantas mensagens cada número envia antes de passar a vez para o próximo. */
+function BlockSettings({ block, onBlock }: { block: number; onBlock: (n: number) => void }) {
+  const set = (v: string) => { const n = Math.round(Number(v)); if (Number.isFinite(n)) onBlock(Math.min(Math.max(n, BLOCK_LIMITS.min), BLOCK_LIMITS.max)); };
+  return (
+    <div className="mt-6 rounded-xl border border-line bg-surface p-4" data-testid="bloco-rodizio">
+      <p className="text-[16px] font-bold">Rodízio: mensagens por número antes de trocar</p>
+      <p className="mb-3 mt-1 text-[14px] text-muted">Ex.: 5 = envia 5 mensagens pelo 1º número, troca automaticamente para o 2º e envia mais 5, depois o 3º… e recomeça.</p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Mensagens por número antes de trocar">
+        {BLOCK_CHIPS.map((v) => (
+          <button key={v} type="button" onClick={() => onBlock(v)} aria-pressed={block === v}
+            className={clsx("rounded-full border-2 bg-white px-4 py-1.5 text-[14.5px] font-semibold", block === v ? "border-brand text-brand-dark" : "border-line")}>
+            {v === 1 ? "1 mensagem" : `${v} mensagens`}
+          </button>
+        ))}
+        <span className="ml-1 text-[14px] font-semibold">ou</span>
+        <input aria-label="Outra quantidade de mensagens por número" type="number" min={BLOCK_LIMITS.min} max={BLOCK_LIMITS.max} className="input w-24 py-2" value={block} onChange={(e) => set(e.target.value)} />
+      </div>
     </div>
   );
 }

@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Rodízio em blocos e delay simples nas campanhas — ✅ (09/12/2026, aguardando atualização do servidor)
+- Novo campo "Rodízio: mensagens por número antes de trocar" (1, 3, 5, 10, 20 ou outro até 50): envia N mensagens por um número e troca automaticamente para o próximo; a posição fica guardada na campanha (continua de onde parou).
+- Delay agora é o tempo entre uma mensagem e a próxima (qualquer número), exatamente o escolhido. O "Ritmo de envio /min" dos números por QR Code saiu da tela (só vale para a API oficial).
+
 ## QR Code mais rápido — ✅ (09/12/2026, aguardando atualização do servidor)
 - "Gerar QR Code" não espera mais os 5 s fixos do servidor de conexão: a janela abre na hora com "Gerando QR Code…" e o QR aparece assim que fica pronto (consulta a cada 2 s até aparecer, depois a cada 5 s).
 - Na reconexão, a sessão antiga é apagada em segundo plano.
