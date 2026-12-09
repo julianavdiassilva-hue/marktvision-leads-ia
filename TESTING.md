@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## QR Code mais rápido — Integração (atualizado) ✅ (199/199) · E2E ✅ (69/69)
+Sessão criada com `qrcode: false` (sem a espera fixa do servidor Evolution); o QR vem pela consulta seguinte.
+
 ## Um cliente = uma conversa (vários números) — Integração (1) ✅ (total 199/199) · E2E ✅ (69/69)
 Cliente que escreve para o número de disparo e para o de atendimento aparece numa linha só (não lidas somadas, "2 números"), com as mensagens dos dois números juntas e o nome do número em cada uma; a resposta sai pelo número em que ele escreveu por último; transferir e encerrar valem para o cliente inteiro (vendedora passa a ver tudo). Avisos simultâneos da mesma empresa são processados um por vez (sem cadastro duplicado).
 

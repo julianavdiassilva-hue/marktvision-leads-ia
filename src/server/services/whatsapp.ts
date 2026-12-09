@@ -441,7 +441,7 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
     throw err;
   }
   // 3) reconexão: apaga a sessão antiga no servidor (senão ela continua ativa e enviando avisos recusados)
-  if (oldInstance && oldInstance !== instance) await evolutionApi.remove(oldInstance).catch(() => {});
+  if (oldInstance && oldInstance !== instance) void evolutionApi.remove(oldInstance).catch(() => {}); // sem esperar: a tela já segue para o QR
   return { id, qr };
 }
 

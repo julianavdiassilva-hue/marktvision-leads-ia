@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## QR Code mais rápido — ✅ (09/12/2026, aguardando atualização do servidor)
+- "Gerar QR Code" não espera mais os 5 s fixos do servidor de conexão: a janela abre na hora com "Gerando QR Code…" e o QR aparece assim que fica pronto (consulta a cada 2 s até aparecer, depois a cada 5 s).
+- Na reconexão, a sessão antiga é apagada em segundo plano.
+
 ## Um cliente = uma conversa na Central — ✅ (09/12/2026, aguardando atualização do servidor)
 - Cliente que fala com mais de um número da empresa (atendimento + disparo) aparece uma vez só, com todas as mensagens juntas e o número de cada mensagem indicado.
 - A resposta sai pelo número em que o cliente escreveu por último. Transferir, assumir e encerrar valem para o cliente inteiro.

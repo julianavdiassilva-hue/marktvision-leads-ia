@@ -76,7 +76,8 @@ describe("Conexão por QR Code (Evolution API)", () => {
     instance = String(create.body!.instanceName);
     expect(instance).toMatch(/^mv-[0-9a-f]{8}-[0-9a-f]{6}$/);
     expect(create.apikey).toBe("chave-global-evo");
-    expect(create.body).toMatchObject({ qrcode: true, integration: "WHATSAPP-BAILEYS", groupsIgnore: true,
+    // a sessão é criada sem esperar o QR (o servidor Evolution seguraria a resposta 5 s); a tela pede o QR logo depois
+    expect(create.body).toMatchObject({ qrcode: false, integration: "WHATSAPP-BAILEYS", groupsIgnore: true,
       webhook: { enabled: true, url: "https://app.marktvision.test/api/webhooks/evolution", events: expect.arrayContaining(["MESSAGES_UPSERT", "CONNECTION_UPDATE"]) } });
     secret = String((create.body!.webhook as { headers: Record<string, string> }).headers["x-mv-webhook-secret"]);
     const row = await owner((db) => db.query(`select status, provider, connection_mode, webhook_secret_hash from whatsapp_connections where id = $1`, [connId]));

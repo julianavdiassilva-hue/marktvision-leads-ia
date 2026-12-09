@@ -22,9 +22,10 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasQr = useRef(false);
 
-  const stop = () => { if (timer.current) clearInterval(timer.current); timer.current = null; };
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   useEffect(() => stop, []);
 
   const poll = async (cid: string, pairingPhone?: string) => {
@@ -32,7 +33,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
     if (!r.ok) { setError(r.error); return; }
     const d = r.data as { connected: boolean; qr: QrResult | null };
     if (d.connected) { stop(); setConnected(true); setQr(null); router.refresh(); return; }
-    if (d.qr && (d.qr.base64 || d.qr.pairingCode)) setQr(d.qr);
+    if (d.qr && (d.qr.base64 || d.qr.pairingCode)) { setQr(d.qr); hasQr.current = true; }
   };
   const generate = async () => {
     setError(null); setBusy(true); setConnected(false);
@@ -40,11 +41,19 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
     setBusy(false);
     if (!r.ok) return setError(r.error);
     const d = r.data as { id: string; qr: QrResult };
-    setId(d.id); setQr(d.qr);
+    hasQr.current = !!d.qr?.base64;
+    setId(d.id); setQr(d.qr?.base64 ? d.qr : null);
     stop();
-    // a cada 5s verifica se conectou; o QR do WhatsApp é renovado periodicamente
+    // o QR fica pronto em poucos segundos: pergunta a cada 2s até aparecer; depois, a cada 5s, para saber se conectou
+    // (o WhatsApp renova o QR periodicamente). Uma consulta por vez; para após ~10 minutos.
     let ticks = 0;
-    timer.current = setInterval(() => { ticks++; void poll(d.id, undefined).catch(() => {}); if (ticks > 120) stop(); }, 5000);
+    const loop = async () => {
+      ticks++;
+      await poll(d.id, undefined).catch(() => {});
+      if (ticks > 150 || !timer.current) return;
+      timer.current = setTimeout(loop, hasQr.current ? 5000 : 2000);
+    };
+    timer.current = setTimeout(loop, 0);
   };
   const pairing = async () => {
     if (!id) return;
@@ -87,7 +96,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
             {!usePairing ? (
               <div className="text-center">
                 {qr?.base64 ? <img src={qr.base64} alt="QR Code para conectar o WhatsApp" className="mx-auto h-64 w-64 rounded-xl border border-line" data-testid="qr-image" />
-                  : <div className="mx-auto grid h-64 w-64 place-items-center rounded-xl bg-surface"><Loader2 className="h-8 w-8 animate-spin text-brand" /></div>}
+                  : <div className="mx-auto grid h-64 w-64 place-items-center rounded-xl bg-surface text-[14px] text-muted"><span className="flex flex-col items-center gap-2"><Loader2 className="h-8 w-8 animate-spin text-brand" />Gerando QR Code…</span></div>}
                 <ol className="mx-auto mt-4 max-w-sm space-y-1.5 text-left text-[15px]">
                   <li>1. Abra o <b>WhatsApp</b> no celular</li>
                   <li>2. Toque em <b>Mais opções ⋮</b> ou <b>Configurações</b> → <b>Aparelhos conectados</b></li>

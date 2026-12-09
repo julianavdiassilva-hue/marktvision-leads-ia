@@ -41,10 +41,14 @@ const qrOf = (r: { base64?: string; code?: string; pairingCode?: string; qrcode?
 });
 
 export const evolutionApi = {
-  /** Cria a sessão da empresa com webhook próprio (segredo individual no cabeçalho). */
+  /**
+   * Cria a sessão da empresa com webhook próprio (segredo individual no cabeçalho).
+   * Sem gerar o QR aqui: com "qrcode: true" o servidor Evolution segura a resposta por 5 s fixos.
+   * O QR é pedido logo em seguida pela tela (connect), que mostra o andamento.
+   */
   async createInstance(instanceName: string, webhookUrl: string, webhookSecret: string): Promise<QrResult> {
     const r = await evo<Parameters<typeof qrOf>[0]>("/instance/create", { method: "POST", body: {
-      instanceName, qrcode: true, integration: "WHATSAPP-BAILEYS",
+      instanceName, qrcode: false, integration: "WHATSAPP-BAILEYS",
       rejectCall: false, groupsIgnore: true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: false,
       webhook: { enabled: true, url: webhookUrl, byEvents: false, base64: false, headers: { "x-mv-webhook-secret": webhookSecret },
         // MESSAGES_SET: conversas recentes que o WhatsApp envia ao conectar (importadas para a central)
