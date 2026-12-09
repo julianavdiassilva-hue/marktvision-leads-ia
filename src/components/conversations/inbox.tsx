@@ -98,15 +98,23 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms, d
           </form>
           <div className="mt-2 flex gap-1 overflow-x-auto">
             {filters.map(([k, l]) => (
-              <button key={k} onClick={() => go({ f: k, c: null })} className={clsx("whitespace-nowrap rounded-full px-3 py-1 text-[13.5px] font-semibold", filter === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>
+              <button key={k} onClick={() => go({ f: k, c: null, r: null })} className={clsx("whitespace-nowrap rounded-full px-3 py-1 text-[13.5px] font-semibold", filter === k ? "bg-brand text-white" : "bg-surface text-muted hover:text-ink")}>
                 {l}{k === "dispatch" && dispatchCount > 0 && <span data-testid="disparos-count" className={clsx("ml-1.5 rounded-full px-1.5 text-[12px]", filter === k ? "bg-white/25" : "bg-[#E8590C] text-white")}>{dispatchCount}</span>}
               </button>
             ))}
           </div>
           {filter === "dispatch" && (
-            <p className="mt-2 rounded-lg bg-[#FFF4E6] px-3 py-2 text-[13px] text-[#9A3412]" data-testid="disparos-ajuda">
-              Leads que responderam aos disparos. Abra a conversa e escolha o vendedor em <b>Vendedor responsável</b>: ela sai daqui e vai para a Central dele, com a etiqueta <b>LEAD BOOT DISPARO</b>.
-            </p>
+            <>
+              <div className="mt-2 flex gap-1" role="group" aria-label="Conversas dos disparos">
+                {([["", "Todos os enviados"], ["1", `Responderam${dispatchCount ? ` (${dispatchCount})` : ""}`]] as const).map(([v, l]) => (
+                  <button key={v} type="button" aria-pressed={(sp.get("r") ?? "") === v} onClick={() => go({ r: v || null, c: null })}
+                    className={clsx("rounded-full border px-2.5 py-0.5 text-[12.5px] font-semibold", (sp.get("r") ?? "") === v ? "border-[#E8590C] bg-[#FFF4E6] text-[#9A3412]" : "border-line text-muted hover:text-ink")}>{l}</button>
+                ))}
+              </div>
+              <p className="mt-2 rounded-lg bg-[#FFF4E6] px-3 py-2 text-[13px] text-[#9A3412]" data-testid="disparos-ajuda">
+                Conversas abertas pelos disparos — quem respondeu aparece primeiro. Abra a conversa e escolha o vendedor em <b>Vendedor responsável</b>: ela sai daqui e vai para a Central dele, com a etiqueta <b>LEAD BOOT DISPARO</b>.
+              </p>
+            </>
           )}
           {!perms.isSeller && (
             <select aria-label="Filtrar por vendedor" className="input mt-2 py-1.5 text-[14px]" value={sp.get("v") ?? ""}
@@ -117,7 +125,9 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms, d
           )}
         </div>
         <ul className="flex-1 overflow-y-auto">
-          {list.length === 0 && <li className="p-6 text-center text-[15px] text-muted">Nenhuma conversa aqui. As mensagens recebidas no WhatsApp conectado aparecem automaticamente.</li>}
+          {list.length === 0 && <li className="p-6 text-center text-[15px] text-muted">{filter === "dispatch"
+            ? (sp.get("r") ? "Nenhum lead respondeu aos disparos ainda." : "Nenhuma conversa de disparo aguardando direcionamento. Assim que uma campanha enviar, as conversas aparecem aqui.")
+            : "Nenhuma conversa aqui. As mensagens recebidas no WhatsApp conectado aparecem automaticamente."}</li>}
           {list.map((c) => (
             <li key={c.id}>
               <button onClick={() => go({ c: c.id })} className={clsx("flex w-full gap-3 border-b border-line/70 px-3 py-3 text-left transition hover:bg-brand-50", selected === c.id && "bg-brand-light")}>
@@ -132,6 +142,9 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms, d
                     {c.unread_count > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[12px] font-bold text-white">{c.unread_count}</span>}
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-1">
+                    {filter === "dispatch" && (c.replied
+                      ? <span className="rounded-full bg-brand px-2 py-0.5 text-[11.5px] font-bold text-white">Respondeu</span>
+                      : <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-muted">Aguardando resposta</span>)}
                     {c.tags.slice(0, 2).map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
                     {!perms.isSeller && <span className="text-[12px] text-muted">{c.assigned_name ?? "Sem responsável"}</span>}
                   </span>

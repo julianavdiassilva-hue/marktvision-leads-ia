@@ -22,6 +22,8 @@ export type ConversationRow = {
   last_message_preview: string | null; last_message_at: string | null; unread_count: number; status: string; ai_enabled: boolean;
   handled_by: string; assigned_user_id: string | null; assigned_name: string | null; connection_name: string | null; provider: string | null;
   tags: { id: string; name: string; color: string }[];
+  /** O cliente já escreveu alguma vez (usado na aba Disparos). */
+  replied?: boolean;
 };
 
 /** Vendedor: somente conversas atribuídas a ele. Admin: todas da empresa. */
@@ -36,7 +38,7 @@ async function loadConv(db: Db, ctx: AuthContext, id: string) {
   return c;
 }
 
-export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilter; q?: string; connectionId?: string; sellerId?: string } = {}) {
+export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilter; q?: string; connectionId?: string; sellerId?: string; repliedOnly?: boolean } = {}) {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "conversations");
   const filter = f.filter ?? (ctx.role === "seller" ? "mine" : "all");
@@ -44,7 +46,8 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   const w: string[] = [];
   if (filter === "dispatch") {
     if (!isCompanyAdmin(ctx)) throw forbidden("Somente o administrador vê a aba Disparos.");
-    w.push(`${DISPATCH_WAITING} and cv.last_inbound_at is not null`); // só quem respondeu
+    // todas as conversas abertas pelos disparos (enviadas), quem respondeu primeiro; opcionalmente só quem respondeu
+    w.push(`${DISPATCH_WAITING}`);
   } else if (filter !== "closed") w.push(`not ${DISPATCH_WAITING}`); // fora das outras abas até o administrador direcionar
   if (filter === "mine") w.push(`cv.assigned_user_id = $2`);
   if (filter === "unassigned") w.push(`cv.assigned_user_id is null`);
@@ -58,7 +61,8 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   // A linha abre a conversa do número em que o cliente escreveu por último (é por ele que a resposta sai).
   const rows = await withScope(scopeOf(ctx), (db) => db.query<ConversationRow & { group_size: number }>(
     `select x.id, x.contact_id, x.contact_name, x.organization, x.phone_e164, x.g_preview as last_message_preview, x.g_last_at as last_message_at,
-            x.g_unread::int as unread_count, x.status, x.ai_enabled, x.handled_by, x.assigned_user_id, x.assigned_name, x.connection_name, x.provider, x.tags, x.group_size::int
+            x.g_unread::int as unread_count, x.status, x.ai_enabled, x.handled_by, x.assigned_user_id, x.assigned_name, x.connection_name, x.provider, x.tags, x.group_size::int,
+            x.replied
        from (select cv.id, cv.contact_id, c.name as contact_name, c.organization, c.phone_e164, cv.status, cv.ai_enabled, cv.handled_by, cv.assigned_user_id,
                     u.name as assigned_name, w.display_name as connection_name, w.provider,
                     coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) order by t.name)
@@ -67,12 +71,13 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
                     count(*) over (partition by cv.contact_id) as group_size,
                     sum(cv.unread_count) over (partition by cv.contact_id) as g_unread,
                     max(cv.last_message_at) over (partition by cv.contact_id) as g_last_at,
+                    max(cv.last_inbound_at) over (partition by cv.contact_id) is not null as replied,
                     first_value(cv.last_message_preview) over (partition by cv.contact_id order by cv.last_message_at desc nulls last) as g_preview
                from conversations cv join contacts c on c.id = cv.contact_id
                left join users u on u.id = cv.assigned_user_id left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
               where cv.company_id = $1 and cv.archived_at is null ${visibility(ctx)} ${w.length ? "and " + w.join(" and ") : ""} and ($2::uuid is not null)) x
-      where x.rn = 1
-      order by x.g_last_at desc nulls last limit 300`, p));
+      where x.rn = 1 ${filter === "dispatch" && f.repliedOnly ? "and x.replied" : ""}
+      order by ${filter === "dispatch" ? "x.replied desc, " : ""}x.g_last_at desc nulls last limit 300`, p));
   return rows.map(({ group_size, ...r }) => ({ ...r, connection_name: group_size > 1 ? `${group_size} números` : r.connection_name }));
 }
 

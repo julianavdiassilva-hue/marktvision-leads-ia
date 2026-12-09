@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Aba Disparos com enviados — Integração (phase15 ampliado) ✅ (207/207) · E2E ✅ (72/72)
+Lista inclui enviados sem resposta, quem respondeu vem primeiro; filtro `repliedOnly` só traz quem respondeu.
+
 ## Editar/apagar mensagens — Integração (5 novos, phase20) ✅ (207/207) · E2E (1 novo) ✅ (72/72)
 Edição usa o endereço guardado pela Evolution (inclusive @lid) em /chat/updateMessage; regras (recebida, 15 min, 2 dias, outra empresa, Meta); apagar via DELETE /chat/deleteMessageForEveryone mantendo o texto no banco; edição/remoção feita pelo cliente atualiza a mensagem original. E2E: botões no balão, edição no lugar (captura 36) e erro claro sem servidor do WhatsApp.
 

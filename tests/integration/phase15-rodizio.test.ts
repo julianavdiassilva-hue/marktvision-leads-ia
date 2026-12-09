@@ -135,6 +135,14 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     const disp = await listConversations(gestor, { filter: "dispatch" });
     const row = disp.find((x) => x.phone_e164 === "+" + phone)!;
     expect(row.tags.map((t) => t.name)).toContain("LEAD BOOT DISPARO");
+    // a aba mostra também os enviados que ainda não responderam; quem respondeu vem primeiro
+    expect(disp.length).toBeGreaterThan(1);
+    expect(disp[0]).toMatchObject({ id: row.id, replied: true });
+    expect(disp.slice(1).every((x) => x.replied === false || x.replied === true)).toBe(true);
+    const onlyReplied = await listConversations(gestor, { filter: "dispatch", repliedOnly: true });
+    expect(onlyReplied.length).toBeGreaterThanOrEqual(1);
+    expect(onlyReplied.every((x) => x.replied)).toBe(true);
+    expect(onlyReplied.length).toBeLessThan(disp.length);
     expect((await listConversations(gestor, { filter: "all" })).some((x) => x.phone_e164 === "+" + phone)).toBe(false);
     expect((await pendingDistribution(gestor))).toMatchObject({ unassigned: 0 });
     expect((await pendingDistribution(gestor))!.dispatch).toBeGreaterThanOrEqual(1);
