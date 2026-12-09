@@ -79,6 +79,34 @@ export function pairingFailure(code?: number): string | null {
   }
 }
 
+/**
+ * Mensagem editada ou apagada (pelo cliente ou pelo celular da empresa): o WhatsApp manda um aviso
+ * que aponta para a mensagem original. Atualiza a original em vez de criar uma mensagem nova.
+ */
+export async function applyEditOrRevoke(db: Db, companyId: string, m: EvoMessage): Promise<boolean> {
+  const msg = (m.message ?? {}) as Record<string, unknown>;
+  const edited = msg.editedMessage as { message?: { protocolMessage?: unknown } } | undefined;
+  const proto = (msg.protocolMessage ?? edited?.message?.protocolMessage) as
+    { type?: number | string; key?: { id?: string }; editedMessage?: { conversation?: string; extendedTextMessage?: { text?: string }; imageMessage?: { caption?: string }; videoMessage?: { caption?: string } } } | undefined;
+  if (!proto) return false;
+  const target = proto.key?.id;
+  const type = String(proto.type ?? "");
+  if (!target) return true; // outros avisos internos do WhatsApp: nada a mostrar
+  if (type === "0" || type === "REVOKE") {
+    await db.exec(`update messages set deleted_at = coalesce(deleted_at, now()) where company_id = $1 and provider_message_id = $2`, [companyId, target]);
+    return true;
+  }
+  if (type === "14" || type === "MESSAGE_EDIT") {
+    const e = proto.editedMessage ?? {};
+    const text = e.conversation ?? e.extendedTextMessage?.text ?? e.imageMessage?.caption ?? e.videoMessage?.caption;
+    if (typeof text === "string" && text.trim())
+      await db.exec(`update messages set original_body = coalesce(original_body, body), body = $3, edited_at = now()
+                      where company_id = $1 and provider_message_id = $2 and deleted_at is null and body is distinct from $3`, [companyId, target, text]);
+    return true;
+  }
+  return true;
+}
+
 export async function processEvolutionWebhook(p: EvoPayload) {
   if (!p.instance) return { handled: 0 };
   return withScope(SYSTEM, async (db) => {
@@ -116,6 +144,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       let n = 0;
       for (const m of list) {
         if (!m?.key?.id) continue;
+        if (await applyEditOrRevoke(db, conn.company_id, m)) { n++; continue; }
         const p0 = peerOf(m.key); if (!p0) continue;
         const peer = await enrichPeer(p0); // código @lid → telefone real (quando o WhatsApp informou à sessão)
         const common = { ...toCommon(m), id: m.key.id, timestamp: m.messageTimestamp ? String(m.messageTimestamp) : undefined };

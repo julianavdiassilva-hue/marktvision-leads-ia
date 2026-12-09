@@ -77,6 +77,21 @@ export const evolutionApi = {
 /** Destino: telefone (só dígitos) ou o código interno do WhatsApp (…@lid) quando o cliente não tem telefone visível. */
 const dest = (to: string) => (to.includes("@") ? to : to.replace(/\D/g, ""));
 
+/**
+ * Endereço exato (remoteJid) com que o servidor guardou a mensagem: o WhatsApp só aceita editar/apagar
+ * com o mesmo endereço (telefone ou código @lid). Sem registro, usa o número do contato.
+ */
+async function storedJid(instance: string, id: string, to: string) {
+  try {
+    const r = await evo<{ messages?: { records?: { key?: { remoteJid?: string } }[] } }>(`/chat/findMessages/${encodeURIComponent(instance)}`, {
+      method: "POST", body: { where: { key: { id } }, page: 1, offset: 1 } });
+    const jid = r.messages?.records?.[0]?.key?.remoteJid;
+    if (jid) return jid;
+  } catch (e) { if (e instanceof ProviderError && e.code !== 404) throw e; }
+  const d = dest(to);
+  return d.includes("@") ? d : `${d}@s.whatsapp.net`;
+}
+
 /** Mesmo contrato do provedor oficial: campanhas e conversas não mudam. */
 export const evolutionProvider: WhatsAppProvider = {
   async verify(c: ProviderCredentials) {
@@ -115,6 +130,16 @@ export const evolutionProvider: WhatsAppProvider = {
     const data = Buffer.from(r.base64.replace(/^data:[^,]*,/, ""), "base64");
     if (!data.length || data.length > MAX_MEDIA_BYTES) throw new ProviderError("Arquivo de mídia vazio ou grande demais para guardar.", false);
     return { data, mimetype: (r.mimetype || "application/octet-stream").split(";")[0].trim(), fileName: r.fileName ?? null };
+  },
+  async editText(c, to, id, body) {
+    const remoteJid = await storedJid(c.phoneNumberId, id, to);
+    await evo(`/chat/updateMessage/${encodeURIComponent(c.phoneNumberId)}`, {
+      method: "POST", body: { number: remoteJid, key: { id, remoteJid, fromMe: true }, text: body } });
+  },
+  async deleteMessage(c, to, id) {
+    const remoteJid = await storedJid(c.phoneNumberId, id, to);
+    await evo(`/chat/deleteMessageForEveryone/${encodeURIComponent(c.phoneNumberId)}`, {
+      method: "DELETE", body: { id, remoteJid, fromMe: true } });
   },
   async sendTemplate() {
     throw new ProviderError("Modelos da Meta não se aplicam à conexão por QR Code. Use a mensagem do Script.", false);

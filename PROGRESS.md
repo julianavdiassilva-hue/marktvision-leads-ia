@@ -264,6 +264,13 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Editar e apagar mensagens enviadas — ✅ (09/12/2026)
+- Central de Conversas: nas mensagens enviadas pela empresa (números por QR Code), ícones **Editar** (texto, até 15 min após o envio — limite do WhatsApp) e **Apagar para todos** (até 2 dias). Edição no próprio balão (Enter salva, Esc cancela).
+- Mensagem editada mostra "editada"; apagada mostra "Mensagem apagada" (o texto original fica guardado no banco para histórico). Eventos `message.edited` / `message.deleted`.
+- Quando o cliente (ou o celular da empresa) edita/apaga uma mensagem, a Central atualiza a original em vez de criar mensagem nova.
+- API oficial da Meta não oferece editar/apagar: os ícones não aparecem e o serviço explica.
+- Migração 0019 (`edited_at`, `original_body`, `deleted_at`, `deleted_by` em `messages`).
+
 ## Pausas automáticas e controle do disparo — ✅ (09/12/2026)
 - Etapa **Execução**: "Pausas automáticas durante o disparo" — a cada N mensagens (50/100/200/300 ou outro valor, mín. 10) descansa X minutos (10 min a 8 h) e continua sozinho de onde parou. Padrão: sem pausas.
 - Tela da campanha: quadro "Disparo em andamento" com enviados/aguardando, aviso "Pausa automática até HH:MM", botão grande **Pausar disparo** / **Retomar disparo** e atualização automática a cada 15 s. Retomar na mão encerra o descanso na hora.

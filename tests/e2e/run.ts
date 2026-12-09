@@ -847,6 +847,30 @@ async function main() {
       await page.getByRole("button", { name: /Lead Disparo E2E/ }).waitFor();
     });
 
+    await step("editar e apagar mensagem enviada: botões na mensagem, edição no lugar e erro claro sem servidor do WhatsApp", async () => {
+      const { Client } = await import("pg");
+      const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();
+      await c.query(`insert into messages (company_id, conversation_id, contact_id, direction, sender_type, body, provider_message_id, status)
+        select cv.company_id, cv.id, cv.contact_id, 'outbound', 'user', 'Olá! Segue o valor: R$ 100', 'E2E-OUT-ED', 'delivered'
+          from conversations cv join contacts ct on ct.id = cv.contact_id where ct.name = 'Lead Disparo E2E' limit 1`);
+      await c.end();
+      await page.getByRole("button", { name: /Lead Disparo E2E/ }).click();
+      const bubble = page.getByTestId("chat-messages").locator("div.rounded-xl", { hasText: "Segue o valor: R$ 100" });
+      await bubble.waitFor();
+      await bubble.getByRole("button", { name: "Editar mensagem" }).click();
+      const box = page.getByTestId("editar-mensagem");
+      await box.getByLabel("Novo texto da mensagem").fill("Olá! Segue o valor: R$ 90");
+      await page.screenshot({ path: `${SHOTS}/36-editar-mensagem.png` });
+      await box.getByRole("button", { name: "Salvar" }).click();
+      // sem servidor do WhatsApp no teste: nada é simulado, a tela avisa e a mensagem continua igual
+      await page.getByRole("alert").filter({ hasText: /Mensagem não editada/ }).waitFor();
+      await box.getByRole("button", { name: "Cancelar" }).click();
+      await bubble.getByText("Segue o valor: R$ 100").waitFor();
+      page.once("dialog", (d) => d.accept());
+      await bubble.getByRole("button", { name: "Apagar mensagem" }).click();
+      await page.getByRole("alert").filter({ hasText: /Mensagem não apagada/ }).waitFor();
+    });
+
     console.log("Fase 10 — segurança");
     await step("cabeçalhos de segurança e rotas protegidas sem sessão", async () => {
       const r = await fetch(`${BASE}/login`);

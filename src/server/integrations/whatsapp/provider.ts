@@ -30,6 +30,10 @@ export interface WhatsAppProvider {
   /** Áudio gravado na plataforma, enviado como mensagem de voz (o servidor converte para o formato do WhatsApp). */
   sendAudio?(c: ProviderCredentials, toE164: string, a: { mimetype: string; base64: string }): Promise<SendResult>;
   downloadMedia?(c: ProviderCredentials, ref: MediaRef): Promise<DownloadedMedia>;
+  /** Edita o texto de uma mensagem já enviada (o WhatsApp aceita até 15 minutos após o envio). */
+  editText?(c: ProviderCredentials, toE164: string, providerMessageId: string, body: string): Promise<void>;
+  /** Apaga para todos uma mensagem já enviada. */
+  deleteMessage?(c: ProviderCredentials, toE164: string, providerMessageId: string): Promise<void>;
 }
 
 /** Referência para baixar a mídia: id da mídia (Meta) ou a mensagem original (Evolution/Baileys). */

@@ -88,6 +88,9 @@ export type MessageRow = {
   status: string; error: string | null; channel: string; created_at: string; template_name: string | null;
   /** ready = arquivo guardado; pending = ainda baixando; unavailable = o WhatsApp não entrega mais. */
   media_state: "ready" | "pending" | "unavailable" | null;
+  edited_at?: string | null; deleted_at?: string | null;
+  /** Pode editar (texto enviado pela empresa há menos de 15 min) / apagar para todos (até 2 dias), conexão por QR Code. */
+  can_edit?: boolean; can_delete?: boolean;
   /** Número da empresa pelo qual a mensagem passou (só quando o cliente fala com mais de um número). */
   connection_name?: string | null;
 };
@@ -113,7 +116,11 @@ export async function getConversation(ctx: AuthContext, id: string) {
         where cv.id = $1`, [id]);
     const [messages, tags, opportunity, events] = await Promise.all([
       db.query<MessageRow>(
-        `select * from (select m.id, m.direction, m.sender_type, u.name as sender_name, m.body, m.media_type, m.status, m.error, m.channel, m.created_at, m.template_name,
+        `select * from (select m.id, m.direction, m.sender_type, u.name as sender_name, case when m.deleted_at is null then m.body end as body,
+                case when m.deleted_at is null then m.media_type end as media_type, m.status, m.error, m.channel, m.created_at, m.template_name,
+                m.edited_at, m.deleted_at,
+                (${CHANGEABLE("m", "w")} and m.media_type is null and m.created_at > now() - interval '${EDIT_MINUTES} minutes') as can_edit,
+                (${CHANGEABLE("m", "w")} and m.created_at > now() - interval '${DELETE_HOURS} hours') as can_delete,
                 case when m.media_type not in ('image','video','audio','document','sticker') or m.media_type is null then null
                      when m.media_url = '${MEDIA_UNAVAILABLE}' then 'unavailable' when m.media_url is not null then 'ready' else 'pending' end as media_state,
                 case when $2 then w.display_name end as connection_name
@@ -247,6 +254,70 @@ export async function sendAudio(ctx: AuthContext, id: string, audio: { mimetype:
  * Arquivo de uma mídia da conversa, com as mesmas regras de acesso da conversa
  * (vendedor: só as conversas dele). Mensagens antigas sem arquivo são baixadas na hora.
  */
+// ---------------------------------------------------------------------
+// Editar e apagar mensagens já enviadas (somente conexão por QR Code: a API oficial da Meta não oferece)
+// ---------------------------------------------------------------------
+const EDIT_MINUTES = 15; // limite do próprio WhatsApp para editar
+const DELETE_HOURS = 48; // limite seguro do WhatsApp para "apagar para todos"
+const CHANGEABLE = (m: string, w: string) =>
+  `(${m}.direction = 'outbound' and ${m}.provider_message_id is not null and ${m}.deleted_at is null
+    and ${m}.status in ('sent','delivered','read') and ${w}.provider = 'evolution')`;
+
+async function loadOwnSent(db: Db, ctx: AuthContext, messageId: string) {
+  parse(uuid, messageId);
+  const m = await db.maybeOne<{ id: string; conversation_id: string; contact_id: string; body: string | null; media_type: string | null; provider_message_id: string | null;
+    direction: string; status: string; deleted_at: string | null; age_min: number; connection_id: string | null; provider: string | null; conn_status: string | null; phone: string | null; last: boolean }>(
+    `select m.id, m.conversation_id, m.contact_id, m.body, m.media_type, m.provider_message_id, m.direction, m.status, m.deleted_at,
+            extract(epoch from now() - m.created_at) / 60 as age_min, w.id as connection_id, w.provider, w.status as conn_status,
+            coalesce(ct.whatsapp_e164, ct.phone_e164, ct.wa_user_id) as phone,
+            not exists (select 1 from messages n where n.conversation_id = m.conversation_id and n.created_at > m.created_at) as last
+       from messages m join conversations cv on cv.id = m.conversation_id join contacts ct on ct.id = m.contact_id
+       left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+      where m.id = $1 and m.company_id = $2 ${visibility(ctx)}`, [messageId, ctx.company!.id]);
+  if (!m) throw notFound("Mensagem não encontrada.");
+  if (m.deleted_at) throw invalid("Esta mensagem já foi apagada.");
+  if (m.direction !== "outbound") throw invalid("Só é possível editar ou apagar mensagens enviadas pela empresa.");
+  if (!m.provider_message_id || !["sent", "delivered", "read"].includes(m.status)) throw invalid("Esta mensagem não chegou a ser enviada pelo WhatsApp.");
+  if (m.provider !== "evolution") throw new AppError("INTEGRATION", "A API oficial da Meta não permite editar nem apagar mensagens já enviadas. Disponível só nos números conectados por QR Code.");
+  if (m.conn_status !== "connected") throw new AppError("INTEGRATION", "O número de WhatsApp desta conversa está desconectado. Reconecte em WhatsApp Comercial.");
+  return m;
+}
+
+export async function editMessage(ctx: AuthContext, messageId: string, rawBody: string) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  const body = parse(textSchema, rawBody);
+  await withScope(scopeOf(ctx), async (db) => {
+    const m = await loadOwnSent(db, ctx, messageId);
+    if (m.media_type) throw invalid("Só é possível editar mensagens de texto. Para arquivos e áudios, apague e envie de novo.");
+    if (m.age_min > EDIT_MINUTES) throw invalid(`O WhatsApp só permite editar até ${EDIT_MINUTES} minutos depois do envio. Você ainda pode apagar a mensagem.`);
+    if (body === m.body) return;
+    const creds = await credentialsOf(db, m.connection_id!);
+    try { await PROVIDERS[creds.provider].editText!(creds, m.phone!, m.provider_message_id!, body); }
+    catch (e) { throw new AppError("INTEGRATION", `Mensagem não editada: ${e instanceof ProviderError ? e.message : "falha no WhatsApp."}`); }
+    await db.exec(`update messages set original_body = coalesce(original_body, body), body = $2, edited_at = now() where id = $1`, [m.id, body]);
+    if (m.last) await db.exec(`update conversations set last_message_preview = left($2, 160) where id = $1`, [m.conversation_id, body]);
+    await recordEvent(db, ctx, companyId, "message.edited", { contactId: m.contact_id, entityType: "message", entityId: m.id }, {});
+  });
+  return { ok: true };
+}
+
+export async function deleteMessage(ctx: AuthContext, messageId: string) {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  await withScope(scopeOf(ctx), async (db) => {
+    const m = await loadOwnSent(db, ctx, messageId);
+    if (m.age_min > DELETE_HOURS * 60) throw invalid("O WhatsApp só permite apagar para todos até 2 dias depois do envio.");
+    const creds = await credentialsOf(db, m.connection_id!);
+    try { await PROVIDERS[creds.provider].deleteMessage!(creds, m.phone!, m.provider_message_id!); }
+    catch (e) { throw new AppError("INTEGRATION", `Mensagem não apagada: ${e instanceof ProviderError ? e.message : "falha no WhatsApp."}`); }
+    await db.exec(`update messages set deleted_at = now(), deleted_by = $2 where id = $1`, [m.id, ctx.user.id]);
+    if (m.last) await db.exec(`update conversations set last_message_preview = '🚫 Mensagem apagada' where id = $1`, [m.conversation_id]);
+    await recordEvent(db, ctx, companyId, "message.deleted", { contactId: m.contact_id, entityType: "message", entityId: m.id }, {});
+  });
+  return { ok: true };
+}
+
 export async function getMessageMedia(ctx: AuthContext, messageId: string) {
   const companyId = assertCompany(ctx);
   assertFeature(ctx, "conversations");

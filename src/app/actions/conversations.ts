@@ -1,7 +1,7 @@
 "use server";
 import { runAction } from "@/server/action";
 import {
-  assumeConversation, createOpportunityFromConversation, deleteQuickReply, saveContactNotes, saveQuickReply, sendAudio, sendFile, sendMessage,
+  assumeConversation, createOpportunityFromConversation, deleteMessage, editMessage, deleteQuickReply, saveContactNotes, saveQuickReply, sendAudio, sendFile, sendMessage,
   setConversationAi, setConversationStatus, setFollowUp, suggestReply, transferConversation, distributePendingNow, redistributeConversations,
 } from "@/server/services/conversations";
 
@@ -11,6 +11,12 @@ export async function sendFileAction(id: string, file: { name: string; type: str
 }
 export async function sendAudioAction(id: string, audio: { mimetype: string; base64: string; seconds?: number }) {
   return runAction(async (ctx) => { await sendAudio(ctx, id, audio); return { message: "Áudio enviado." }; });
+}
+export async function editMessageAction(messageId: string, body: string) {
+  return runAction(async (ctx) => { await editMessage(ctx, messageId, body); return { message: "Mensagem editada no WhatsApp do cliente." }; });
+}
+export async function deleteMessageAction(messageId: string) {
+  return runAction(async (ctx) => { await deleteMessage(ctx, messageId); return { message: "Mensagem apagada para todos." }; });
 }
 export async function transferAction(id: string, userId: string | null) { return runAction(async (ctx) => { await transferConversation(ctx, id, userId); return { message: "Conversa transferida." }; }); }
 export async function assumeAction(id: string) { return runAction(async (ctx) => { await assumeConversation(ctx, id); return { message: "Você assumiu o atendimento. A IA foi pausada nesta conversa." }; }); }

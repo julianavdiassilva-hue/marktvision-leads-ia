@@ -3,11 +3,11 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, RefreshCw, MessageSquareText, Mic, Paperclip, Search, Send, Smartphone, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
+import { ArrowLeft, Bot, Check, CheckCheck, Clock, Download, FileText, Loader2, RefreshCw, MessageSquareText, Mic, Paperclip, Pencil, Search, Send, Smartphone, Trash2, Ban, Sparkles, UserCheck, X, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { TagChip } from "@/components/contacts/contacts-manager";
 import {
-  aiToggleAction, assumeAction, followUpAction, notesAction, opportunityAction, sendAudioAction, sendFileAction, sendMessageAction, statusAction, suggestAction, transferAction,
+  aiToggleAction, assumeAction, deleteMessageAction, editMessageAction, followUpAction, notesAction, opportunityAction, sendAudioAction, sendFileAction, sendMessageAction, statusAction, suggestAction, transferAction,
 } from "@/app/actions/conversations";
 import { bulkContactsAction } from "@/app/actions/contacts";
 import { formatPhone } from "@/lib/phone";
@@ -247,7 +247,18 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
   const [pending, start] = useTransition();
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const c = d.conv;
+  const saveEdit = () => {
+    if (!editing || !editing.text.trim()) return;
+    setErr(null);
+    start(async () => { const r = await editMessageAction(editing.id, editing.text.trim()); if (!r.ok) setErr(r.error); else { setEditing(null); router.refresh(); } });
+  };
+  const remove = (m: MessageRow) => {
+    if (!window.confirm("Apagar esta mensagem para todos? Ela some também do WhatsApp do cliente.")) return;
+    setErr(null);
+    start(async () => { const r = await deleteMessageAction(m.id); if (!r.ok) setErr(r.error); else router.refresh(); });
+  };
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [d.messages.length]);
   const qr = text.startsWith("/") ? quickReplies.filter((q) => q.shortcut.startsWith(text.slice(1).toLowerCase())) : [];
   const send = () => {
@@ -283,9 +294,31 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
           <div key={m.id} className={clsx("flex", m.direction === "outbound" ? "justify-end" : "justify-start")}>
             <div className={clsx("max-w-[78%] rounded-xl px-3.5 py-2 text-[15px] leading-relaxed shadow-sm", m.direction === "outbound" ? "rounded-tr-sm bg-[#D9FDD3]" : "rounded-tl-sm bg-white")}>
               {m.direction === "outbound" && <p className="mb-0.5 flex items-center gap-1 text-[12px] font-semibold text-brand-dark">{m.channel === "business_app" && <Smartphone className="h-3 w-3" />}{m.sender_type === "ai" && <Bot className="h-3 w-3" />}{senderLabel(m)}{m.template_name && ` · modelo ${m.template_name}`}</p>}
-              {m.media_state ? <MediaView m={m} /> : m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type] ?? m.media_type}</p>}
-              {m.body && !(m.media_type === "document" && m.media_state) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-              <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">{m.connection_name && <span title="Número da empresa desta mensagem">{m.connection_name} ·</span>}{fmtDateTime(m.created_at)}<StatusIcon m={m} /></p>
+              {m.deleted_at ? <p className="flex items-center gap-1.5 italic text-muted" data-testid="msg-apagada"><Ban className="h-4 w-4" />Mensagem apagada</p>
+              : editing?.id === m.id ? (
+                <div className="min-w-[240px]" data-testid="editar-mensagem">
+                  <textarea aria-label="Novo texto da mensagem" className="input min-h-[70px] bg-white text-[15px]" value={editing.text} autoFocus
+                    onChange={(e) => setEditing({ id: m.id, text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(); } if (e.key === "Escape") setEditing(null); }} />
+                  <div className="mt-1.5 flex justify-end gap-1.5">
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => setEditing(null)}>Cancelar</button>
+                    <button type="button" className="btn btn-primary btn-sm" disabled={pending || !editing.text.trim()} onClick={saveEdit}>{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Salvar</button>
+                  </div>
+                </div>
+              ) : <>
+                {m.media_state ? <MediaView m={m} /> : m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type] ?? m.media_type}</p>}
+                {m.body && !(m.media_type === "document" && m.media_state) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+              </>}
+              <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">
+                {(m.can_edit || m.can_delete) && editing?.id !== m.id && (
+                  <span className="mr-auto flex gap-0.5">
+                    {m.can_edit && <button type="button" className="rounded p-1 hover:bg-black/5 hover:text-brand-dark" title="Editar mensagem (até 15 min após o envio)" aria-label="Editar mensagem" disabled={pending}
+                      onClick={() => setEditing({ id: m.id, text: m.body ?? "" })}><Pencil className="h-3.5 w-3.5" /></button>}
+                    {m.can_delete && <button type="button" className="rounded p-1 hover:bg-black/5 hover:text-danger" title="Apagar para todos" aria-label="Apagar mensagem" disabled={pending}
+                      onClick={() => remove(m)}><Trash2 className="h-3.5 w-3.5" /></button>}
+                  </span>
+                )}
+                {m.edited_at && !m.deleted_at && <span>editada ·</span>}
+                {m.connection_name && <span title="Número da empresa desta mensagem">{m.connection_name} ·</span>}{fmtDateTime(m.created_at)}<StatusIcon m={m} /></p>
               {m.status === "failed" && m.error && <p className="mt-1 text-[12.5px] font-medium text-danger">{m.error}</p>}
             </div>
           </div>
