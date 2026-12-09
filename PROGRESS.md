@@ -272,7 +272,7 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Migração 0019 (`edited_at`, `original_body`, `deleted_at`, `deleted_by` em `messages`).
 
 ## Pausas automáticas e controle do disparo — ✅ (09/12/2026)
-- Etapa **Execução**: "Pausas automáticas durante o disparo" — a cada N mensagens (50/100/200/300 ou outro valor, mín. 10) descansa X minutos (10 min a 8 h) e continua sozinho de onde parou. Padrão: sem pausas.
+- Etapa **5. WhatsApp** (logo abaixo do delay; resumo na Execução): "Pausas automáticas durante o disparo" — a cada N mensagens (50/100/200/300 ou outro valor, mín. 10) descansa X minutos (10 min a 8 h) e continua sozinho de onde parou. Padrão: sem pausas.
 - Tela da campanha: quadro "Disparo em andamento" com enviados/aguardando, aviso "Pausa automática até HH:MM", botão grande **Pausar disparo** / **Retomar disparo** e atualização automática a cada 15 s. Retomar na mão encerra o descanso na hora.
 - Configuração em `campaigns.settings` (`breakEvery`, `breakMinutes`; estado `breakCount`, `breakUntil`), sem migração.
 

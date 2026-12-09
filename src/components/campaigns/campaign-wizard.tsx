@@ -188,6 +188,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
                 <DelaySettings connections={connections} selected={connId ? [connId, ...rotation] : []} delay={delay} onDelay={setDelay} />
               </>
             )}
+            <div className="mt-6"><BreakSettings value={brk} onChange={setBrk} total={selected.size} /></div>
             {connId && connections.find((c) => c.id === connId)?.provider !== "evolution" && (
               <div className="mt-6 rounded-xl border border-line bg-surface p-4">
                 <p className="text-[16px] font-bold">Modelo aprovado pela Meta</p>
@@ -240,8 +241,9 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
             ["Mensagem", !!body.trim() || !!tpl, tpl ? `modelo ${tpl.name}` : body ? `${body.length} caracteres` : "não escrita"],
             ["WhatsApp", [connId, ...rotation].some((id) => connections.find((c) => c.id === id)?.status === "connected"),
               primary ? [primary, ...rotation.map((id) => connections.find((c) => c.id === id)!)].map((c) => c.display_name).join(" + ") + (qrPrimary ? ` · intervalo ${delay.min}–${delay.max} s por número` : "") : "não selecionado"],
+            ["Pausas automáticas", true, brk.every > 0 ? `descansa ${brk.minutes} min a cada ${brk.every} mensagens` : "sem pausas (ajuste na etapa WhatsApp)"],
             ["Disparos liberados no plano", perms.broadcasts, perms.broadcasts ? "sim" : "não"],
-          ]} extra={<BreakSettings value={brk} onChange={setBrk} total={selected.size} />} pending={pending} status={initial.status ?? "draft"} onSave={() => start(async () => { await save(); })}
+          ]} pending={pending} status={initial.status ?? "draft"} onSave={() => start(async () => { await save(); })}
             onStart={() => window.confirm(`Iniciar o envio para ${fmtInt(selected.size)} contato(s)? Contatos descadastrados ou sem telefone são ignorados automaticamente.`) && execute("start")}
             onResume={() => execute("resume")} onSchedule={(at) => execute("schedule", at)} />
         )}
@@ -377,7 +379,7 @@ function BreakSettings({ value, onChange, total }: { value: { every: number; min
   const pauses = value.every > 0 && total > value.every ? Math.ceil(total / value.every) - 1 : 0;
   const chip = (on: boolean) => clsx("rounded-full border-2 bg-white px-4 py-1.5 text-[14.5px] font-semibold", on ? "border-brand text-brand-dark" : "border-line");
   return (
-    <div className="mb-6 rounded-xl border border-line bg-surface p-4" data-testid="pausas-automaticas">
+    <div className="rounded-xl border border-line bg-surface p-4" data-testid="pausas-automaticas">
       <p className="text-[16px] font-bold">Pausas automáticas durante o disparo</p>
       <p className="mb-3 mt-1 text-[14px] text-muted">Para listas grandes (1.000 contatos ou mais): a cada tantas mensagens, o disparo descansa e depois continua sozinho, do ponto em que parou.</p>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Pausar a cada quantas mensagens">

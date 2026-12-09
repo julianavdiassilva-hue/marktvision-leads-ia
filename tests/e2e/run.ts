@@ -791,13 +791,15 @@ async function main() {
 
     await step("pausas automáticas na Execução e botão Pausar disparo durante o envio", async () => {
       await page.getByRole("link", { name: "Editar" }).first().click();
-      await page.getByRole("button", { name: /Execução/ }).first().click();
+      await page.getByRole("button", { name: /WhatsApp/ }).first().click();
       const box = page.getByTestId("pausas-automaticas");
       await box.getByRole("button", { name: "100 mensagens" }).click();
       await box.getByRole("button", { name: "30 min" }).click();
       const resumo = await page.getByTestId("pausas-resumo").innerText();
       assert(resumo.includes("Envia 100 mensagens, descansa 30 min e continua sozinho"), "resumo das pausas incorreto: " + resumo);
       await page.screenshot({ path: `${SHOTS}/34-pausas-automaticas.png`, fullPage: true });
+      await page.getByRole("button", { name: /Execução/ }).first().click();
+      await page.getByText("descansa 30 min a cada 100 mensagens").waitFor();
       await page.getByRole("button", { name: "Salvar rascunho" }).first().click();
       await page.getByText(/Rascunho salvo/).first().waitFor();
       const { Client } = await import("pg");
