@@ -46,6 +46,8 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       await recordEvent(db, null, c.company_id, "campaign.paused", { campaignId }, { reason: "WhatsApp desconectado" });
       return null;
     }
+    // pausa automática terminou: tira o aviso "em pausa até…"
+    if ((c.settings as Record<string, unknown>)?.breakUntil) await db.exec(`update campaigns set settings = settings - 'breakUntil' where id = $1`, [campaignId]);
     // itens presos em "enviando" após uma queda: NÃO reenviar (evita duplicidade), marcar para conferência
     await db.exec(`update campaign_contacts set status = 'failed', error = 'Envio interrompido: situação incerta, não reenviado para evitar duplicidade'
                     where campaign_id = $1 and status = 'sending' and queued_at < now() - interval '${STUCK_MINUTES} minutes'`, [campaignId]);
@@ -75,15 +77,16 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       const t = await db.maybeOne<{ name: string; language: string; components: { type: string; text?: string }[] }>(`select name, language, components from whatsapp_templates where id = $1`, [c.template_id]);
       if (t) template = { name: t.name, language: t.language, body: t.components.find((x) => x.type === "BODY")?.text ?? "" };
     }
-    return { c, items, template, provider: conn.provider, connIds: unofficialBatch ? conns.map((w) => w.id) : [conn.id], gap: [perNumberMin, perNumberMax] as const, blockSize: ds.blockSize };
+    return { c, items, template, provider: conn.provider, connIds: unofficialBatch ? conns.map((w) => w.id) : [conn.id], gap: [perNumberMin, perNumberMax] as const, blockSize: ds.blockSize,
+      breakEvery: ds.breakEvery, breakMinutes: ds.breakMinutes };
   });
   if (!claim) return;
-  const { c, items, template, provider, connIds, gap, blockSize } = claim;
+  const { c, items, template, provider, connIds, gap, blockSize, breakEvery, breakMinutes } = claim;
   const unofficial = provider === "evolution";
 
   // 2) envia cada item em sua própria transação
-  for (const it of items) {
-    const stop = await withScope(SYSTEM, async (db) => {
+  for (const [idx, it] of items.entries()) {
+    const stop = await withScope(SYSTEM, async (db): Promise<boolean | "break"> => {
       const st = await db.one<{ status: string }>(`select status from campaigns where id = $1`, [campaignId]);
       if (st.status !== "running") { await db.exec(`update campaign_contacts set status = 'pending', attempts = attempts - 1 where id = $1`, [it.id]); return true; }
       const ct = await db.one<{ name: string | null; organization: string | null; city: string | null; phone: string | null; consent_status: string; owner_name: string | null }>(
@@ -125,6 +128,18 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       if (r.ok) {
         await finish("sent", null, r.messageId);
         await db.exec(`update contacts set commercial_status = 'contacted' where id = $1 and commercial_status = 'new'`, [it.contact_id]);
+        // pausas automáticas: conta as mensagens enviadas desde a última pausa (guardado na campanha, sobrevive a reinícios)
+        if (breakEvery > 0) {
+          const { n } = await db.one<{ n: number }>(
+            `update campaigns set settings = jsonb_set(settings, '{breakCount}', to_jsonb(coalesce((settings->>'breakCount')::int, 0) + 1))
+              where id = $1 returning (settings->>'breakCount')::int as n`, [campaignId]);
+          if (n >= breakEvery) {
+            await db.exec(`update campaigns set settings = settings || jsonb_build_object('breakCount', 0, 'breakUntil', now() + ($2 || ' minutes')::interval) where id = $1`,
+              [campaignId, breakMinutes]);
+            await recordEvent(db, null, c.company_id, "campaign.break", { campaignId }, { after: breakEvery, minutes: breakMinutes });
+            return "break";
+          }
+        }
       } else if (r.retryable && it.attempts < MAX_SEND_ATTEMPTS) {
         await db.exec(`update campaign_contacts set status = 'pending', error = $2 where id = $1`, [it.id, r.error]);
       } else {
@@ -132,7 +147,14 @@ async function dispatchCampaign(job: Job): Promise<Result> {
       }
       return false;
     });
-    if (stop) return;
+    if (stop === true) return;
+    if (stop === "break") {
+      // pausa automática: o restante do lote volta para a fila e o envio continua sozinho depois do descanso
+      const rest = items.slice(idx + 1).map((x) => x.id);
+      if (rest.length) await withScope(SYSTEM, (db) => db.exec(
+        `update campaign_contacts set status = 'pending', attempts = attempts - 1 where id = any($1::uuid[]) and status = 'sending'`, [rest]));
+      return { rescheduleSeconds: breakMinutes * 60 };
+    }
     // conexão não oficial: espera o delay da campanha (aleatório entre o mínimo e o máximo) antes da próxima mensagem
     if (unofficial && process.env.NODE_ENV !== "test" && !process.env.VITEST) {
       const wait = gap[0] + Math.random() * (gap[1] - gap[0]);

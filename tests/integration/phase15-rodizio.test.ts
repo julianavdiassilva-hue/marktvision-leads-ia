@@ -57,7 +57,7 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     expect((await err(saveCampaign(gestor, { name: "X", whatsappConnectionId: conn.A, delayMin: 1, delayMax: 10, messageBody: "Oi" })))?.code).toBe("VALIDATION");
     expect((await err(saveCampaign(gestor, { name: "X", extraConnectionIds: [conn.B], messageBody: "Oi" })))?.message).toMatch(/número principal/);
     const ok = await saveCampaign(gestor, { name: "Config", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B, conn.A, conn.B], delayMin: 15, delayMax: 30, messageBody: "Oi" });
-    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.B], delayMin: 15, delayMax: 30, blockSize: 5 });
+    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.B], delayMin: 15, delayMax: 30, blockSize: 5, breakEvery: 0, breakMinutes: 30 });
   });
 
   it("mensagens alternam entre os 3 números (A, B, C, A, B, C)", async () => {
@@ -83,6 +83,41 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     }
     expect(sends.map((s) => s.instance.slice(-1))).toEqual(["a", "a", "b", "b", "c", "c", "a", "a", "b"]);
     expect((await getCampaign(gestor, id)).campaign).toMatchObject({ status: "completed", sent: 9 });
+  });
+
+  it("pausas automáticas: a cada N mensagens descansa X minutos e continua sozinho; pausar/retomar na mão encerra o descanso", async () => {
+    await expect(saveCampaign(gestor, { name: "X", whatsappConnectionId: conn.A, breakEvery: 5, messageBody: "Oi" })).rejects.toMatchObject({ code: "VALIDATION" });
+    const ids = (await owner((db) => db.query(`insert into contacts (company_id, name, phone_e164) select $1, 'Pausa ' || g, '+5591983' || lpad(g::text, 6, '0') from generate_series(1,25) g returning id`, [companyId]))).rows.map((r) => r.id as string);
+    // delay de 3 s → lote de até 20 mensagens; pausa a cada 10
+    const id = (await saveCampaign(gestor, { name: "Pausas", whatsappConnectionId: conn.A, delayMin: 3, delayMax: 3, breakEvery: 10, breakMinutes: 30, messageBody: "Oi", contactIds: ids })).id;
+    expect((await getCampaign(gestor, id)).rotation).toMatchObject({ breakEvery: 10, breakMinutes: 30 });
+    await campaignTransition(gestor, id, "start");
+    const job = () => owner(async (db) => (await db.query(`select status, extract(epoch from run_at - now())::int as wait from jobs where dedupe_key = $1`, [`campaign.dispatch:${id}`])).rows[0]);
+    const settings = () => owner(async (db) => (await db.query(`select settings from campaigns where id = $1`, [id])).rows[0].settings);
+
+    await runWorkerOnce();
+    expect(sends.length).toBe(10);
+    let g = await getCampaign(gestor, id);
+    expect(g.campaign).toMatchObject({ status: "running", sent: 10, pending: 15 }); // o restante do lote voltou para a fila
+    expect((await job()).wait).toBeGreaterThan(29 * 60);
+    expect(new Date((await settings()).breakUntil).getTime()).toBeGreaterThan(Date.now() + 29 * 60_000);
+    await runWorkerOnce(); // ainda em descanso: nada sai
+    expect(sends.length).toBe(10);
+
+    // pausar e retomar na mão: volta a enviar na hora
+    await campaignTransition(gestor, id, "pause");
+    expect((await settings()).breakUntil).toBeUndefined();
+    await campaignTransition(gestor, id, "resume");
+    expect((await job()).wait).toBeLessThanOrEqual(1);
+    await runWorkerOnce();
+    expect(sends.length).toBe(20);
+
+    await owner((db) => db.query(`update jobs set run_at = now() where dedupe_key = $1 and status = 'pending'`, [`campaign.dispatch:${id}`]));
+    await runWorkerOnce();
+    expect(sends.length).toBe(25);
+    g = await getCampaign(gestor, id);
+    expect(g.campaign).toMatchObject({ status: "completed", sent: 25, pending: 0 });
+    expect((await settings()).breakUntil).toBeUndefined();
   });
 
   it("resposta em qualquer número vai para a aba Disparos com a etiqueta, conta na campanha e o administrador direciona", async () => {
@@ -146,7 +181,7 @@ describe("Disparos com vários números em rodízio e intervalo configurável", 
     expect((await err(saveCampaign(gestor, { name: "Com A", whatsappConnectionId: conn.A, extraConnectionIds: [conn.B], messageBody: "Oi" })))?.message).toMatch(/reservado só para atendimento/);
     expect((await err(saveCampaign(gestor, { name: "Com A extra", whatsappConnectionId: conn.B, extraConnectionIds: [conn.A], messageBody: "Oi" })))?.message).toMatch(/reservado/);
     const ok = await saveCampaign(gestor, { name: "Só B e C", whatsappConnectionId: conn.B, extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, messageBody: "Oi" });
-    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, blockSize: 5 });
+    expect((await getCampaign(gestor, ok.id)).rotation).toEqual({ extraConnectionIds: [conn.C], delayMin: 10, delayMax: 10, blockSize: 5, breakEvery: 0, breakMinutes: 30 });
     await setConnectionCampaignUse(gestor, conn.A, true);
   });
 });

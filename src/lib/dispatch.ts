@@ -17,7 +17,13 @@ export const DEFAULT_BLOCK = 5;
 export const BLOCK_LIMITS = { min: 1, max: 50 };
 export const BLOCK_CHIPS = [1, 3, 5, 10, 20];
 
-export type DispatchSettings = { extraConnectionIds: string[]; delayMin: number; delayMax: number; blockSize: number };
+/** Pausas automáticas: a cada `breakEvery` mensagens enviadas, a campanha descansa `breakMinutes` minutos e continua sozinha. 0 = sem pausas. */
+export const BREAK_LIMITS = { everyMin: 10, everyMax: 5000, minutesMin: 1, minutesMax: 480 };
+export const BREAK_EVERY_CHIPS = [0, 50, 100, 200, 300];
+export const BREAK_MINUTES_CHIPS = [10, 30, 60, 120];
+export const DEFAULT_BREAK_MINUTES = 30;
+
+export type DispatchSettings = { extraConnectionIds: string[]; delayMin: number; delayMax: number; blockSize: number; breakEvery: number; breakMinutes: number };
 
 /** Lê as configurações gravadas na campanha (com padrões seguros). */
 export function dispatchSettings(settings: Record<string, unknown> | null | undefined): DispatchSettings {
@@ -27,7 +33,10 @@ export function dispatchSettings(settings: Record<string, unknown> | null | unde
   const delayMin = Math.min(Math.max(num(s.delayMin, DEFAULT_DELAY.min), DELAY_LIMITS.min), DELAY_LIMITS.max);
   const delayMax = Math.min(Math.max(num(s.delayMax, DEFAULT_DELAY.max), delayMin), DELAY_LIMITS.max);
   const blockSize = Math.min(Math.max(Math.round(num(s.blockSize, DEFAULT_BLOCK)), BLOCK_LIMITS.min), BLOCK_LIMITS.max);
-  return { extraConnectionIds: ids, delayMin, delayMax, blockSize };
+  const every = Math.round(num(s.breakEvery, 0));
+  const breakEvery = every <= 0 ? 0 : Math.min(Math.max(every, BREAK_LIMITS.everyMin), BREAK_LIMITS.everyMax);
+  const breakMinutes = Math.min(Math.max(Math.round(num(s.breakMinutes, DEFAULT_BREAK_MINUTES)), BREAK_LIMITS.minutesMin), BREAK_LIMITS.minutesMax);
+  return { extraConnectionIds: ids, delayMin, delayMax, blockSize, breakEvery, breakMinutes };
 }
 
 /** Mensagens por hora no total (aproximado, pela média do delay). O número de chips não muda o total: muda quem envia. */

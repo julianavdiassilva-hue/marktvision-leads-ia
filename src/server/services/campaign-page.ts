@@ -6,7 +6,7 @@ import { listOptions } from "./lists";
 import { teamOptions } from "./contacts";
 import { listScripts } from "./scripts";
 import { contactsLite, getCampaign, whatsappOptions } from "./campaigns";
-import { DEFAULT_BLOCK, DEFAULT_DELAY, dispatchSettings } from "@/lib/dispatch";
+import { DEFAULT_BLOCK, DEFAULT_BREAK_MINUTES, DEFAULT_DELAY, dispatchSettings } from "@/lib/dispatch";
 import { listTemplates } from "./whatsapp";
 import type { WizardInitial, WizardPerms } from "@/components/campaigns/campaign-wizard";
 
@@ -16,7 +16,7 @@ export async function wizardData(ctx: AuthContext, campaignId?: string) {
     hasFeature(ctx, "contact_lists") ? listOptions(ctx) : Promise.resolve([]), teamOptions(ctx), listScripts(ctx), whatsappOptions(ctx), listTemplates(ctx),
   ]);
   let initial: WizardInitial = { name: "", listId: null, scriptId: null, messageBody: "", whatsappConnectionId: null, responseMode: "human", contacts: [], contactIds: [], templateId: null, templateParams: [],
-    extraConnectionIds: [], delayMin: DEFAULT_DELAY.min, delayMax: DEFAULT_DELAY.max, blockSize: DEFAULT_BLOCK };
+    extraConnectionIds: [], delayMin: DEFAULT_DELAY.min, delayMax: DEFAULT_DELAY.max, blockSize: DEFAULT_BLOCK, breakEvery: 0, breakMinutes: DEFAULT_BREAK_MINUTES };
   if (campaignId) {
     const { campaign: c, contactIds } = await getCampaign(ctx, campaignId);
     initial = {

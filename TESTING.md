@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Pausas automáticas — Integração (1 novo) ✅ (202/202) · E2E (1 novo) ✅ (71/71)
+25 contatos, pausa a cada 10: envia 10, devolve o resto do lote à fila e reagenda em 30 min (nada sai durante o descanso); pausar/retomar volta a enviar na hora; conclui com 25 enviados. E2E: escolha na Execução, resumo, quadro de controle com "Pausa automática até" e botão Pausar disparo (capturas 34 e 35).
+
 ## Recusa ao conectar — Integração (1 novo) ✅ (201/201) · E2E ✅ (70/70)
 Fechamento 515 (normal após a leitura) não gera aviso; código 403 aparece na consulta do QR e a conexão continua "pending".
 

@@ -264,6 +264,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Pausas automáticas e controle do disparo — ✅ (09/12/2026)
+- Etapa **Execução**: "Pausas automáticas durante o disparo" — a cada N mensagens (50/100/200/300 ou outro valor, mín. 10) descansa X minutos (10 min a 8 h) e continua sozinho de onde parou. Padrão: sem pausas.
+- Tela da campanha: quadro "Disparo em andamento" com enviados/aguardando, aviso "Pausa automática até HH:MM", botão grande **Pausar disparo** / **Retomar disparo** e atualização automática a cada 15 s. Retomar na mão encerra o descanso na hora.
+- Configuração em `campaigns.settings` (`breakEvery`, `breakMinutes`; estado `breakCount`, `breakUntil`), sem migração.
+
 ## Motivo da recusa ao conectar número por QR — ✅ (09/12/2026)
 - Quando o WhatsApp recusa a conexão (código 401/403/405/406/411/440/500), a janela do QR mostra o motivo em português e o que fazer. A sessão continua aguardando nova leitura.
 - `servidor.sh diagnostico` ganhou a seção "Recusas do WhatsApp ao conectar número" (códigos no registro do servidor de conexão e motivo gravado por número).

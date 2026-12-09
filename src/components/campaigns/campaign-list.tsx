@@ -103,3 +103,43 @@ export function CampaignList({ rows }: { rows: CampaignRow[] }) {
     </ul>
   );
 }
+
+/** Controle do disparo em andamento (tela da campanha): andamento, pausa automática e botões grandes de Pausar/Retomar. */
+export function DispatchControl({ c, breakUntil, breakEvery, breakMinutes }: {
+  c: Pick<CampaignRow, "id" | "status" | "sent" | "total" | "pending">; breakUntil: string | null; breakEvery: number; breakMinutes: number;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = (op: "pause" | "resume") => start(async () => {
+    setMsg(null);
+    const r = await campaignOpAction(c.id, op);
+    setMsg(r.ok ? { ok: true, text: r.message ?? "Concluído." } : { ok: false, text: r.error });
+    router.refresh();
+  });
+  if (c.status !== "running" && c.status !== "paused") return null;
+  const resting = c.status === "running" && breakUntil && new Date(breakUntil).getTime() > Date.now();
+  const running = c.status === "running";
+  return (
+    <div data-testid="controle-disparo" className={clsx("mb-6 flex flex-col gap-4 rounded-2xl border-2 p-5 sm:flex-row sm:items-center sm:justify-between",
+      running ? "border-brand bg-brand-50" : "border-warning bg-warning-light")}>
+      <div>
+        <p className="flex items-center gap-2 text-[18px] font-bold">
+          {running ? (resting ? <Pause className="h-5 w-5 text-brand-dark" /> : <Loader2 className="h-5 w-5 animate-spin text-brand" />) : <Pause className="h-5 w-5 text-warning" />}
+          {!running ? "Disparo pausado" : resting ? `Pausa automática até ${fmtDateTime(breakUntil!)}` : "Disparo em andamento"}
+        </p>
+        <p className="mt-1 text-[15px]">
+          <b className="tabular-nums">{fmtInt(c.sent)}</b> de <b className="tabular-nums">{fmtInt(c.total)}</b> enviados · <b className="tabular-nums">{fmtInt(c.pending)}</b> aguardando envio
+          {breakEvery > 0 && ` · pausa automática de ${breakMinutes} min a cada ${breakEvery} mensagens`}
+        </p>
+        <p className="mt-1 text-[13.5px] text-muted">{running
+          ? (resting ? "Continua sozinho no horário acima. Para voltar agora, pause e retome." : "Pode pausar a qualquer momento: nada se perde e ninguém recebe a mensagem duas vezes. Esta tela se atualiza sozinha.")
+          : "Ninguém recebe mensagens enquanto estiver pausado. Retomar continua do ponto em que parou."}</p>
+        {msg && <p role={msg.ok ? "status" : "alert"} className={clsx("mt-1 text-[14px] font-medium", msg.ok ? "text-brand-dark" : "text-danger")}>{msg.text}</p>}
+      </div>
+      {running
+        ? <button type="button" disabled={pending} onClick={() => run("pause")} className="btn btn-secondary shrink-0 px-6 py-3 text-[16px]">{pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Pause className="h-5 w-5" />}Pausar disparo</button>
+        : <button type="button" disabled={pending} onClick={() => run("resume")} className="btn btn-primary shrink-0 px-6 py-3 text-[16px]">{pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />}Retomar disparo</button>}
+    </div>
+  );
+}

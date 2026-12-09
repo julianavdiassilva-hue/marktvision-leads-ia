@@ -789,6 +789,32 @@ async function main() {
       await page.getByText(/\+ 1 em rodízio \(troca a cada 5 mensagem\(ns\) · delay 45–90 s\)/).waitFor();
     });
 
+    await step("pausas automáticas na Execução e botão Pausar disparo durante o envio", async () => {
+      await page.getByRole("link", { name: "Editar" }).first().click();
+      await page.getByRole("button", { name: /Execução/ }).first().click();
+      const box = page.getByTestId("pausas-automaticas");
+      await box.getByRole("button", { name: "100 mensagens" }).click();
+      await box.getByRole("button", { name: "30 min" }).click();
+      const resumo = await page.getByTestId("pausas-resumo").innerText();
+      assert(resumo.includes("Envia 100 mensagens, descansa 30 min e continua sozinho"), "resumo das pausas incorreto: " + resumo);
+      await page.screenshot({ path: `${SHOTS}/34-pausas-automaticas.png`, fullPage: true });
+      await page.getByRole("button", { name: "Salvar rascunho" }).first().click();
+      await page.getByText(/Rascunho salvo/).first().waitFor();
+      const { Client } = await import("pg");
+      const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();
+      const id = (await c.query(`update campaigns set status = 'running', started_at = now(), settings = settings || jsonb_build_object('breakUntil', now() + interval '20 minutes')
+                                  where name = 'Campanha Rodízio E2E' returning id`)).rows[0].id;
+      await c.end();
+      await page.goto(`${BASE}/campanhas/${id}`);
+      const ctl = page.getByTestId("controle-disparo");
+      await ctl.getByText(/Pausa automática até/).waitFor();
+      await ctl.getByText(/pausa automática de 30 min a cada 100 mensagens/).waitFor();
+      await page.screenshot({ path: `${SHOTS}/35-controle-disparo.png` });
+      await ctl.getByRole("button", { name: "Pausar disparo" }).click();
+      await ctl.getByText("Disparo pausado").waitFor();
+      await ctl.getByRole("button", { name: "Retomar disparo" }).waitFor();
+    });
+
     await step("resposta de disparo vai para a aba Disparos com a etiqueta e a administradora direciona", async () => {
       const { Client } = await import("pg");
       const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();

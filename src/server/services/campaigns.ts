@@ -7,7 +7,7 @@ import { assertCompany, assertFeature, scopeOf } from "../guards";
 import { recordEvent } from "../events";
 import { optionalText, parse, requiredText, uuid } from "../validation";
 import { unknownVars } from "@/lib/template";
-import { BLOCK_LIMITS, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, MAX_ROTATION_NUMBERS, dispatchSettings } from "@/lib/dispatch";
+import { BLOCK_LIMITS, BREAK_LIMITS, DEFAULT_BREAK_MINUTES, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, MAX_ROTATION_NUMBERS, dispatchSettings } from "@/lib/dispatch";
 
 export const CAMPAIGN_STATUS_LABEL: Record<string, string> = {
   draft: "Rascunho", scheduled: "Programada", running: "Em andamento", paused: "Pausada", completed: "Concluída", cancelled: "Cancelada",
@@ -29,6 +29,9 @@ const draftSchema = z.object({
   delayMin: z.coerce.number().int().min(DELAY_LIMITS.min, `O intervalo mínimo é de ${DELAY_LIMITS.min} segundos.`).max(DELAY_LIMITS.max).default(DEFAULT_DELAY.min),
   delayMax: z.coerce.number().int().min(DELAY_LIMITS.min).max(DELAY_LIMITS.max, `O intervalo máximo é de ${DELAY_LIMITS.max} segundos.`).default(DEFAULT_DELAY.max),
   blockSize: z.coerce.number().int().min(BLOCK_LIMITS.min, "Envie pelo menos 1 mensagem por número antes de trocar.").max(BLOCK_LIMITS.max, `No máximo ${BLOCK_LIMITS.max} mensagens por número antes de trocar.`).default(DEFAULT_BLOCK),
+  breakEvery: z.coerce.number().int().min(0).max(BREAK_LIMITS.everyMax, `No máximo uma pausa a cada ${BREAK_LIMITS.everyMax} mensagens.`)
+    .refine((n) => n === 0 || n >= BREAK_LIMITS.everyMin, `Pausa automática: escolha a cada ${BREAK_LIMITS.everyMin} mensagens ou mais (ou "Sem pausas").`).default(0),
+  breakMinutes: z.coerce.number().int().min(BREAK_LIMITS.minutesMin, "A pausa automática dura pelo menos 1 minuto.").max(BREAK_LIMITS.minutesMax, `A pausa automática dura no máximo ${BREAK_LIMITS.minutesMax / 60} horas.`).default(DEFAULT_BREAK_MINUTES),
 }).refine((v) => v.delayMin <= v.delayMax, { message: "O intervalo mínimo não pode ser maior que o máximo.", path: ["delayMin"] });
 export type DraftInput = z.input<typeof draftSchema>;
 
@@ -89,7 +92,7 @@ export async function saveCampaign(ctx: AuthContext, raw: DraftInput, id?: strin
         [companyId, [i.whatsappConnectionId, ...extras]]);
       if (reserved) throw invalid(`O número "${reserved.display_name}" está reservado só para atendimento e não faz disparos. Escolha outro ou libere em WhatsApp Comercial.`);
     }
-    const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax, blockSize: i.blockSize };
+    const settings = { templateParams: i.templateParams, extraConnectionIds: extras, delayMin: i.delayMin, delayMax: i.delayMax, blockSize: i.blockSize, breakEvery: i.breakEvery, breakMinutes: i.breakMinutes };
     let campaignId = id;
     let status = "draft";
     if (id) {
@@ -252,7 +255,7 @@ export async function campaignTransition(ctx: AuthContext, id: string, op: Campa
       }
       case "pause": {
         if (c.status !== "running") deny("Só é possível pausar uma campanha em andamento.");
-        await db.exec(`update campaigns set status='paused', paused_at=now() where id=$1`, [id]);
+        await db.exec(`update campaigns set status='paused', paused_at=now(), settings = settings - 'breakUntil' where id=$1`, [id]);
         // envios já em fila voltam a "pendente": nada se perde e nada é enviado em duplicidade
         await db.exec(`update campaign_contacts set status='pending' where campaign_id=$1 and status='queued'`, [id]);
         await ev("campaign.paused");
@@ -262,7 +265,9 @@ export async function campaignTransition(ctx: AuthContext, id: string, op: Campa
         if (c.status !== "paused") deny("Só é possível retomar uma campanha pausada.");
         await assertSendable(db, ctx, c);
         await skipIneligible(db, id);
-        await db.exec(`update campaigns set status='running', paused_at=null where id=$1`, [id]);
+        await db.exec(`update campaigns set status='running', paused_at=null, settings = settings - 'breakUntil' where id=$1`, [id]);
+        // retomar na mão também encerra uma pausa automática em andamento: o envio volta agora
+        await db.exec(`update jobs set run_at = now() where dedupe_key = $1 and status = 'pending'`, [`campaign.dispatch:${id}`]);
         await db.exec(`insert into jobs (company_id, type, payload, dedupe_key) values ($1,'campaign.dispatch',$2,$3) on conflict do nothing`,
           [companyId, { campaignId: id }, `campaign.dispatch:${id}`]);
         await ev("campaign.resumed");

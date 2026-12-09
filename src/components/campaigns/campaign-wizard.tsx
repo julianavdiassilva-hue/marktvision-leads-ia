@@ -15,7 +15,7 @@ import { renderTemplate, TEMPLATE_VARS } from "@/lib/template";
 import { formatPhone } from "@/lib/phone";
 import { fmtInt } from "@/lib/format";
 import type { ContactLite } from "@/server/services/campaigns";
-import { BLOCK_CHIPS, BLOCK_LIMITS, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, DELAY_PRESETS, MAX_ROTATION_NUMBERS, perHour } from "@/lib/dispatch";
+import { BLOCK_CHIPS, BLOCK_LIMITS, BREAK_EVERY_CHIPS, BREAK_LIMITS, BREAK_MINUTES_CHIPS, DEFAULT_BREAK_MINUTES, DEFAULT_BLOCK, DEFAULT_DELAY, DELAY_LIMITS, DELAY_PRESETS, MAX_ROTATION_NUMBERS, perHour } from "@/lib/dispatch";
 
 type Opt = { id: string; name: string };
 type Conn = { id: string; display_name: string; phone_number: string | null; status: string; provider?: string; campaigns?: boolean };
@@ -24,7 +24,7 @@ export type WizardInitial = {
   id?: string; status?: string; name: string; listId: string | null; scriptId: string | null; messageBody: string;
   whatsappConnectionId: string | null; responseMode: "human" | "ai" | "ai_then_human"; contacts: ContactLite[]; contactIds: string[];
   templateId: string | null; templateParams: string[];
-  extraConnectionIds: string[]; delayMin: number; delayMax: number; blockSize?: number;
+  extraConnectionIds: string[]; delayMin: number; delayMax: number; blockSize?: number; breakEvery?: number; breakMinutes?: number;
 };
 type Template = { id: string; connection_id: string; name: string; language: string; body: string; params: number };
 export type WizardPerms = { google: boolean; googleConfigured: boolean; searchProvider?: "google" | "osm"; import: boolean; lists: boolean; aiMessages: boolean; broadcasts: boolean; canAssign: boolean };
@@ -48,6 +48,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
   const [extras, setExtras] = useState<string[]>(initial.extraConnectionIds ?? []);
   const [delay, setDelay] = useState({ min: initial.delayMin ?? DEFAULT_DELAY.min, max: initial.delayMax ?? DEFAULT_DELAY.max });
   const [block, setBlock] = useState(initial.blockSize ?? DEFAULT_BLOCK);
+  const [brk, setBrk] = useState({ every: initial.breakEvery ?? 0, minutes: initial.breakMinutes ?? DEFAULT_BREAK_MINUTES });
   const primary = connections.find((c) => c.id === connId);
   const qrPrimary = primary?.provider === "evolution";
   const rotation = qrPrimary ? extras.filter((id) => id !== connId && connections.some((c) => c.id === id && c.provider === "evolution")) : [];
@@ -80,7 +81,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
 
   const payload = () => ({ name, listId, scriptId, messageBody: body, whatsappConnectionId: connId, responseMode: mode, contactIds: [...selected],
     templateId: tpl?.id ?? null, templateParams: tpl ? Array.from({ length: tpl.params }, (_, i) => tplParams[i] || "primeiro_nome") : [],
-    extraConnectionIds: rotation, delayMin: delay.min, delayMax: delay.max, blockSize: block });
+    extraConnectionIds: rotation, delayMin: delay.min, delayMax: delay.max, blockSize: block, breakEvery: brk.every, breakMinutes: brk.minutes });
   const save = async (silent = false) => {
     if (!name.trim()) { setStep(0); setMsg({ ok: false, text: "Informe o nome da campanha." }); return null; }
     const r = await saveCampaignAction(payload(), campaignId);
@@ -240,7 +241,7 @@ export function CampaignWizard({ initial, lists, team, scripts: initialScripts, 
             ["WhatsApp", [connId, ...rotation].some((id) => connections.find((c) => c.id === id)?.status === "connected"),
               primary ? [primary, ...rotation.map((id) => connections.find((c) => c.id === id)!)].map((c) => c.display_name).join(" + ") + (qrPrimary ? ` · intervalo ${delay.min}–${delay.max} s por número` : "") : "não selecionado"],
             ["Disparos liberados no plano", perms.broadcasts, perms.broadcasts ? "sim" : "não"],
-          ]} pending={pending} status={initial.status ?? "draft"} onSave={() => start(async () => { await save(); })}
+          ]} extra={<BreakSettings value={brk} onChange={setBrk} total={selected.size} />} pending={pending} status={initial.status ?? "draft"} onSave={() => start(async () => { await save(); })}
             onStart={() => window.confirm(`Iniciar o envio para ${fmtInt(selected.size)} contato(s)? Contatos descadastrados ou sem telefone são ignorados automaticamente.`) && execute("start")}
             onResume={() => execute("resume")} onSchedule={(at) => execute("schedule", at)} />
         )}
@@ -365,6 +366,43 @@ function BlockSettings({ block, onBlock }: { block: number; onBlock: (n: number)
         <span className="ml-1 text-[14px] font-semibold">ou</span>
         <input aria-label="Outra quantidade de mensagens por número" type="number" min={BLOCK_LIMITS.min} max={BLOCK_LIMITS.max} className="input w-24 py-2" value={block} onChange={(e) => set(e.target.value)} />
       </div>
+    </div>
+  );
+}
+
+/** Pausas automáticas durante o disparo: a cada N mensagens, descansa X minutos e continua sozinho. */
+function BreakSettings({ value, onChange, total }: { value: { every: number; minutes: number }; onChange: (v: { every: number; minutes: number }) => void; total: number }) {
+  const clampEvery = (v: string) => { const n = Math.round(Number(v)); if (Number.isFinite(n)) onChange({ ...value, every: n <= 0 ? 0 : Math.min(Math.max(n, BREAK_LIMITS.everyMin), BREAK_LIMITS.everyMax) }); };
+  const clampMin = (v: string) => { const n = Math.round(Number(v)); if (Number.isFinite(n)) onChange({ ...value, minutes: Math.min(Math.max(n, BREAK_LIMITS.minutesMin), BREAK_LIMITS.minutesMax) }); };
+  const pauses = value.every > 0 && total > value.every ? Math.ceil(total / value.every) - 1 : 0;
+  const chip = (on: boolean) => clsx("rounded-full border-2 bg-white px-4 py-1.5 text-[14.5px] font-semibold", on ? "border-brand text-brand-dark" : "border-line");
+  return (
+    <div className="mb-6 rounded-xl border border-line bg-surface p-4" data-testid="pausas-automaticas">
+      <p className="text-[16px] font-bold">Pausas automáticas durante o disparo</p>
+      <p className="mb-3 mt-1 text-[14px] text-muted">Para listas grandes (1.000 contatos ou mais): a cada tantas mensagens, o disparo descansa e depois continua sozinho, do ponto em que parou.</p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Pausar a cada quantas mensagens">
+        <span className="w-28 text-[14px] font-semibold">Pausar a cada</span>
+        {BREAK_EVERY_CHIPS.map((v) => (
+          <button key={v} type="button" aria-pressed={value.every === v} className={chip(value.every === v)} onClick={() => onChange({ ...value, every: v })}>{v === 0 ? "Sem pausas" : `${v} mensagens`}</button>
+        ))}
+        <span className="ml-1 text-[14px] font-semibold">ou</span>
+        <input aria-label="Outra quantidade de mensagens entre pausas" type="number" min={0} max={BREAK_LIMITS.everyMax} className="input w-24 py-2" value={value.every} onChange={(e) => clampEvery(e.target.value)} />
+      </div>
+      {value.every > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Duração da pausa">
+          <span className="w-28 text-[14px] font-semibold">Descansar</span>
+          {BREAK_MINUTES_CHIPS.map((v) => (
+            <button key={v} type="button" aria-pressed={value.minutes === v} className={chip(value.minutes === v)} onClick={() => onChange({ ...value, minutes: v })}>{v < 60 ? `${v} min` : `${v / 60} h`}</button>
+          ))}
+          <span className="ml-1 text-[14px] font-semibold">ou</span>
+          <input aria-label="Outra duração da pausa em minutos" type="number" min={BREAK_LIMITS.minutesMin} max={BREAK_LIMITS.minutesMax} className="input w-24 py-2" value={value.minutes} onChange={(e) => clampMin(e.target.value)} />
+          <span className="text-[14px] text-muted">minutos</span>
+        </div>
+      )}
+      <p className="mt-3 text-[14px] font-medium text-brand-dark" data-testid="pausas-resumo">
+        {value.every === 0 ? "Sem pausas automáticas: envia até o fim (você pode pausar a qualquer momento)."
+          : `Envia ${value.every} mensagens, descansa ${value.minutes} min e continua sozinho.` + (pauses > 0 ? ` Com ${total.toLocaleString("pt-BR")} contatos: ${pauses} pausa(s).` : "")}
+      </p>
     </div>
   );
 }
@@ -536,8 +574,8 @@ function ScriptStep({ body, setBody, scriptId, setScriptId, scripts, setScripts,
   );
 }
 
-function ExecutionStep({ checks, pending, status, onSave, onStart, onResume, onSchedule }: {
-  checks: [string, boolean, string][]; pending: boolean; status: string; onSave: () => void; onStart: () => void; onResume: () => void; onSchedule: (at: string) => void;
+function ExecutionStep({ checks, extra, pending, status, onSave, onStart, onResume, onSchedule }: {
+  checks: [string, boolean, string][]; extra?: React.ReactNode; pending: boolean; status: string; onSave: () => void; onStart: () => void; onResume: () => void; onSchedule: (at: string) => void;
 }) {
   const [at, setAt] = useState("");
   const ready = checks.every(([, ok]) => ok);
@@ -551,6 +589,7 @@ function ExecutionStep({ checks, pending, status, onSave, onStart, onResume, onS
           </li>
         ))}
       </ul>
+      {extra}
       {!ready && <div className="mb-4"><Alert tone="amber">Para iniciar ou programar, todos os itens acima precisam estar concluídos. O rascunho pode ser salvo a qualquer momento.</Alert></div>}
       <div className="flex flex-wrap items-end gap-3">
         <button type="button" className="btn btn-secondary" disabled={pending} onClick={onSave}><Save className="h-4 w-4" />Salvar rascunho</button>
@@ -564,7 +603,7 @@ function ExecutionStep({ checks, pending, status, onSave, onStart, onResume, onS
           </div>
         )}
       </div>
-      <p className="mt-4 text-[13px] text-muted">Pausar e retomar ficam disponíveis na Central de Campanhas e nos resultados. Ao pausar, nada se perde e ninguém recebe a mensagem duas vezes.</p>
+      <p className="mt-4 text-[14px] text-muted">Durante o envio, a tela da campanha mostra o andamento e o botão <b>Pausar disparo</b> (também na lista de Campanhas). Ao pausar, nada se perde e ninguém recebe a mensagem duas vezes; <b>Retomar</b> continua de onde parou.</p>
     </StepBox>
   );
 }

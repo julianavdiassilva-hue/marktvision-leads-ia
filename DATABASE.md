@@ -92,6 +92,9 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
 - `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
 
+## campaigns.settings — pausas automáticas (sem migração)
+`breakEvery` (0 = sem pausas, 10–5000), `breakMinutes` (1–480); estado do envio: `breakCount` (enviadas desde a última pausa) e `breakUntil` (fim do descanso em andamento).
+
 ## 0018 — Etiqueta LEAD BOOT DISPARO
 Cria a etiqueta nas empresas com respostas de campanha e a aplica (source `rule`) aos contatos com `campaign_contacts.status = 'replied'`. Conversa com `origin_campaign_id` e sem vendedor = "aguardando direcionamento" (aba Disparos).
 

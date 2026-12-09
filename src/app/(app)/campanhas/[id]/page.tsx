@@ -4,7 +4,8 @@ import { ArrowLeft } from "lucide-react";
 import { pageError, requireModulePage } from "@/server/auth/next";
 import { getCampaign } from "@/server/services/campaigns";
 import { Badge, Empty, Panel } from "@/components/ui";
-import { CampaignActions, CampaignStatus, ProgressBar } from "@/components/campaigns/campaign-list";
+import { CampaignActions, CampaignStatus, DispatchControl, ProgressBar } from "@/components/campaigns/campaign-list";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { formatPhone } from "@/lib/phone";
 import { fmtDateTime, fmtInt, fmtMoney, pctBr as pct } from "@/lib/format";
 
@@ -37,6 +38,9 @@ export default async function CampaignResults({ params, searchParams }: { params
         <CampaignActions c={c} />
       </div>
 
+      {c.status === "running" && <AutoRefresh seconds={15} />}
+      <DispatchControl c={c} breakUntil={((c as unknown as { settings?: { breakUntil?: string } }).settings?.breakUntil) ?? null}
+        breakEvery={rotation.breakEvery} breakMinutes={rotation.breakMinutes} />
       <div className="panel mb-6 p-5">
         <div className="mb-2 flex justify-between text-[15px]"><span className="font-semibold">Progresso dos envios</span><span className="font-bold tabular-nums">{c.progress}%</span></div>
         <ProgressBar value={c.progress} />
