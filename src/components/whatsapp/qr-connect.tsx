@@ -21,6 +21,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
   const [usePairing, setUsePairing] = useState(false);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasQr = useRef(false);
@@ -31,12 +32,13 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
   const poll = async (cid: string, pairingPhone?: string) => {
     const r = await pollQrAction(cid, pairingPhone);
     if (!r.ok) { setError(r.error); return; }
-    const d = r.data as { connected: boolean; qr: QrResult | null };
-    if (d.connected) { stop(); setConnected(true); setQr(null); router.refresh(); return; }
+    const d = r.data as { connected: boolean; qr: QrResult | null; problem?: string | null };
+    setProblem(d.problem ?? null);
+    if (d.connected) { stop(); setConnected(true); setQr(null); setProblem(null); router.refresh(); return; }
     if (d.qr && (d.qr.base64 || d.qr.pairingCode)) { setQr(d.qr); hasQr.current = true; }
   };
   const generate = async () => {
-    setError(null); setBusy(true); setConnected(false);
+    setError(null); setProblem(null); setBusy(true); setConnected(false);
     const r = await startQrAction(name, reuse?.id, purpose);
     setBusy(false);
     if (!r.ok) return setError(r.error);
@@ -122,6 +124,7 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
                 <button className="mt-4 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-brand-dark hover:underline" onClick={() => setUsePairing(false)}><RefreshCw className="h-4 w-4" />Voltar ao QR Code</button>
               </div>
             )}
+            {problem && <p role="alert" data-testid="qr-problem" className="mt-3 rounded-lg bg-danger-light px-3 py-2 text-[14.5px] font-medium text-danger">{problem}</p>}
             {error && <p role="alert" className="mt-3 rounded-lg bg-danger-light px-3 py-2 text-[14.5px] font-medium text-danger">{error}</p>}
           </div>
         )}

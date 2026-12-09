@@ -297,6 +297,10 @@ diagnostico() {
         from webhook_events where provider='evolution' order by id desc limit 12"
   titulo "Erros recentes do servidor de conexão"
   compose logs --tail 300 evolution 2>/dev/null | grep -iE "error|erro|401|refused" | tail -8 || true
+  titulo "Recusas do WhatsApp ao conectar número (código: 401 aparelho recusado · 403 número bloqueado · 405/406 bloqueio temporário · 411 WhatsApp desatualizado · 440 conectado em outro lugar)"
+  compose logs --tail 2000 evolution 2>/dev/null | grep -oiE "(instance[^,]{0,40}mv-[0-9a-f-]+|statusCode[^0-9]{0,4}[0-9]{3}|Connection Failure|logged ?out|banned|connection closed)" | tail -12 || true
+  $q "select w.display_name as numero, w.status as situacao, left(coalesce(w.last_error,''),110) as motivo
+        from whatsapp_connections w where w.provider='evolution' and w.status <> 'connected' order by w.updated_at desc limit 8"
 }
 
 ACAO="${1:-}"; shift || true

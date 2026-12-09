@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Recusa ao conectar — Integração (1 novo) ✅ (201/201) · E2E ✅ (70/70)
+Fechamento 515 (normal após a leitura) não gera aviso; código 403 aparece na consulta do QR e a conexão continua "pending".
+
 ## Aba Disparos — Integração (3 ajustados) ✅ (200/200) · E2E (1 novo) ✅ (70/70)
 Resposta de disparo fica sem vendedor, na aba Disparos (vendedor não acessa), com a etiqueta, fora de "Todas" e do botão/rotina de distribuição; ao direcionar sai da aba e aparece para o vendedor com a etiqueta. E2E: contador da aba, aviso, etiqueta na conversa, direcionar pelo "Vendedor responsável" (captura 33-aba-disparos).
 

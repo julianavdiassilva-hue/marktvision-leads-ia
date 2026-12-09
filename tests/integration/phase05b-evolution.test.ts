@@ -91,6 +91,18 @@ describe("Conexão por QR Code (Evolution API)", () => {
     expect(calls.some((c) => c.path.includes("number=91988880000"))).toBe(true);
   });
 
+  it("WhatsApp recusa a leitura do QR: o motivo aparece na tela e a sessão continua aguardando", async () => {
+    await processEvolutionWebhook({ event: "connection.update", instance, data: { state: "close", statusReason: 515 } }); // reinício normal após ler
+    expect((await pollQrConnection(gestor, connId)).problem).toBeNull();
+    await processEvolutionWebhook({ event: "connection.update", instance, data: { state: "close", statusReason: 403 } });
+    const r = await pollQrConnection(gestor, connId);
+    expect(r.problem).toMatch(/bloqueou este número \(código 403\)/);
+    expect(r.qr?.base64).toBe("data:image/png;base64,QR2");
+    const row = await owner((db) => db.query(`select status from whatsapp_connections where id = $1`, [connId]));
+    expect(row.rows[0].status).toBe("pending");
+    await owner((db) => db.query(`update whatsapp_connections set last_error = null where id = $1`, [connId]));
+  });
+
   it("outra empresa não consulta a sessão", async () => {
     await expectError(pollQrConnection(outro, connId), "NOT_FOUND");
   });

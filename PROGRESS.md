@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Motivo da recusa ao conectar número por QR — ✅ (09/12/2026)
+- Quando o WhatsApp recusa a conexão (código 401/403/405/406/411/440/500), a janela do QR mostra o motivo em português e o que fazer. A sessão continua aguardando nova leitura.
+- `servidor.sh diagnostico` ganhou a seção "Recusas do WhatsApp ao conectar número" (códigos no registro do servidor de conexão e motivo gravado por número).
+
 ## Aba "Disparos" e etiqueta LEAD BOOT DISPARO — ✅ (09/12/2026, aguardando atualização do servidor)
 - Conversas abertas por disparo nascem sem vendedor. Quem responde vai para a aba **Disparos** (só administradores), com contador, e não entra nas outras abas nem na distribuição automática.
 - A administradora direciona escolhendo o vendedor em "Vendedor responsável"; a conversa vai para a Central do vendedor.

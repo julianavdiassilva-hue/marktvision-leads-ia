@@ -482,7 +482,7 @@ export async function pollQrConnection(ctx: AuthContext, id: string, phoneForPai
   const { evolutionApi } = await import("../integrations/whatsapp/evolution");
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, id);
-    const w = await db.one<{ instance_name: string; status: string; phone_number: string | null }>(`select instance_name, status, phone_number from whatsapp_connections where id = $1`, [id]);
+    const w = await db.one<{ instance_name: string; status: string; phone_number: string | null; last_error: string | null }>(`select instance_name, status, phone_number, last_error from whatsapp_connections where id = $1`, [id]);
     try {
       const st = await evolutionApi.state(w.instance_name);
       if (st === "open") {
@@ -490,7 +490,7 @@ export async function pollQrConnection(ctx: AuthContext, id: string, phoneForPai
         return { connected: true, phone: w.phone_number, qr: null };
       }
       const qr = await evolutionApi.connect(w.instance_name, phoneForPairing);
-      return { connected: false, phone: null, qr };
+      return { connected: false, phone: null, qr, problem: w.status === "pending" ? w.last_error : null };
     } catch (e) { throw providerError(e); }
   });
 }

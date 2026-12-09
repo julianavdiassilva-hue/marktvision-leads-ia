@@ -52,8 +52,8 @@ export function peerOf(key: EvoKey): { phone: string | null; userId: string | nu
 }
 
 async function connByInstance(db: Db, instance: string) {
-  return db.maybeOne<Conn & { webhook_secret_hash: string | null }>(
-    `select id, company_id, phone_number, connection_mode, webhook_secret_hash from whatsapp_connections where provider = 'evolution' and instance_name = $1`, [instance]);
+  return db.maybeOne<Conn & { webhook_secret_hash: string | null; status: string }>(
+    `select id, company_id, phone_number, connection_mode, webhook_secret_hash, status from whatsapp_connections where provider = 'evolution' and instance_name = $1`, [instance]);
 }
 
 /** "unknown" = sessão que não existe mais no sistema (antiga/excluída): o aviso é descartado sem erro. */
@@ -64,6 +64,19 @@ export async function authenticateEvolution(instance: string | undefined, secret
   if (!c.webhook_secret_hash) return false;
   const a = Buffer.from(hashSecret(secret), "hex"), b = Buffer.from(c.webhook_secret_hash, "hex");
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Motivos (código do WhatsApp) que impedem conectar um número; `null` = fechamento normal (ex.: 515 reinício após a leitura). */
+export function pairingFailure(code?: number): string | null {
+  switch (code) {
+    case 401: return "O WhatsApp recusou a conexão deste aparelho (código 401). No celular, abra Aparelhos conectados, remova aparelhos antigos e tente de novo.";
+    case 403: return "O WhatsApp bloqueou este número (código 403). Abra o WhatsApp no celular: se aparecer aviso de conta banida ou restrita, é preciso resolver lá antes de conectar.";
+    case 405: case 406: return "O WhatsApp recusou a conexão vinda do servidor (código " + code + "). Isso costuma ser bloqueio temporário de número novo ou de muitas tentativas: aguarde algumas horas e tente de novo.";
+    case 411: return "Este celular não está com o WhatsApp atualizado para Aparelhos conectados (código 411). Atualize o WhatsApp pela loja de aplicativos e tente de novo.";
+    case 440: return "Este número foi conectado em outro lugar ao mesmo tempo (código 440). Desconecte os outros aparelhos e gere um novo QR Code.";
+    case 500: return "A sessão ficou corrompida (código 500). Feche esta janela e gere um novo QR Code.";
+    default: return null;
+  }
 }
 
 export async function processEvolutionWebhook(p: EvoPayload) {
@@ -84,6 +97,10 @@ export async function processEvolutionWebhook(p: EvoPayload) {
         await db.exec(`update whatsapp_connections set status = 'connected', connected_at = coalesce(connected_at, now()), last_sync_at = now(), last_error = null,
                           phone_number = coalesce($2, phone_number) where id = $1`, [conn.id, phone]);
         await distributePending(db, conn.company_id, conn.id); // conversas não respondidas que já estavam no sistema
+      } else if (d.state === "close" && conn.status === "pending") {
+        // conectando pelo QR: registra o motivo da recusa para mostrar na tela (a sessão continua aguardando)
+        const why = pairingFailure(d.statusReason);
+        if (why) await db.exec(`update whatsapp_connections set last_error = $2 where id = $1 and status = 'pending'`, [conn.id, why]);
       } else if (d.state === "close") {
         const loggedOut = d.statusReason === 401;
         if (loggedOut) await archiveConnectionConversations(db, conn.id); // desconectado no celular: conversas saem da Central
