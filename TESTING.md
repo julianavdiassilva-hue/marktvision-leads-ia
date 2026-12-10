@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Tráfego pago — Integração (3 novos, phase21) ✅ (210/210) · E2E (1 novo) ✅ (73/73)
+Anúncio por externalAdReply e por conversionSource; mensagem comum não etiqueta; texto de interactiveMessage; frases só pelo administrador, frase curta recusada, aplicação retroativa de 30 dias, novos leads com a frase, isolamento entre empresas. E2E: salvar frase em Etiquetas (captura 37) e etiqueta na Central.
+
 ## Aba Disparos com enviados — Integração (phase15 ampliado) ✅ (207/207) · E2E ✅ (72/72)
 Lista inclui enviados sem resposta, quem respondeu vem primeiro; filtro `repliedOnly` só traz quem respondeu.
 

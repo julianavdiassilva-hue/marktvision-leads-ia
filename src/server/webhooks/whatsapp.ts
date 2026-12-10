@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
-import { ensureConversation, recordAssignment, resolveAssignee, tagDispatchLead } from "../messaging";
+import { applyAutoTag, ensureConversation, PAID_TRAFFIC_TAG, paidTrafficOf, recordAssignment, resolveAssignee, tagDispatchLead } from "../messaging";
 import { normalizePhone } from "@/lib/phone";
 import { enqueueMediaDownload, MEDIA_TYPES } from "../services/media";
 import type { MediaRef } from "../integrations/whatsapp/provider";
@@ -117,6 +117,7 @@ const known = async (db: Db, companyId: string, providerMessageId: string | unde
   !!(await db.maybeOne(`select 1 from messages where company_id = $1 and provider_message_id = $2`, [companyId, providerMessageId]));
 
 export async function handleMessages(db: Db, conn: Conn, value: Record<string, unknown>) {
+  let phrases: string[] | null = null; // frases do anúncio (carregadas só se chegar mensagem nova)
   const contacts = (value.contacts ?? []) as { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
   for (const m of (value.messages ?? []) as WaMessage[]) {
     if (await known(db, conn.company_id, m.id)) continue; // aviso repetido do WhatsApp
@@ -139,6 +140,13 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
     }
     // respondeu a um disparo: etiqueta "LEAD BOOT DISPARO" (fica no contato e aparece na Central)
     if (cc || (await db.maybeOne(`select 1 from conversations where id = $1 and origin_campaign_id is not null`, [convId]))) await tagDispatchLead(db, conn.company_id, contact.id);
+    // veio de anúncio (tráfego pago): etiqueta "LEAD TRÁFEGO PAGO"
+    phrases ??= (await db.one<{ p: string[] | null }>(`select lead_rules->'paidTrafficPhrases' as p from companies where id = $1`, [conn.company_id])).p ?? [];
+    const paid = paidTrafficOf(m, ins.body ?? null, phrases);
+    if (paid) {
+      await applyAutoTag(db, conn.company_id, contact.id, PAID_TRAFFIC_TAG);
+      await recordEvent(db, null, conn.company_id, "contact.paid_traffic", { contactId: contact.id }, { via: paid.via, headline: paid.headline ?? null, conversation_id: convId });
+    }
     await db.exec(`update contacts set commercial_status = 'in_progress' where id = $1 and commercial_status in ('new','contacted')`, [contact.id]);
     await recordEvent(db, null, conn.company_id, "contact.replied", { contactId: contact.id, campaignId: cc?.campaign_id ?? null }, { conversation_id: convId });
     // descadastramento solicitado pelo contato

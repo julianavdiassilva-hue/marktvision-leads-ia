@@ -849,6 +849,17 @@ async function main() {
       await page.getByRole("button", { name: /Lead Disparo E2E/ }).waitFor();
     });
 
+    await step("etiqueta automática LEAD TRÁFEGO PAGO: frases do anúncio em Etiquetas e lead etiquetado na Central", async () => {
+      await page.goto(`${BASE}/etiquetas`);
+      const box = page.getByTestId("trafego-pago");
+      await box.getByLabel(/Frases das mensagens prontas/).fill("Vi a mensagem, quero saber mais");
+      await box.getByRole("button", { name: "Salvar frases" }).click();
+      await box.getByText(/lead\(s\) dos últimos 30 dias receberam a etiqueta/).waitFor();
+      await page.screenshot({ path: `${SHOTS}/37-trafego-pago.png` });
+      await page.goto(`${BASE}/conversas?f=all`);
+      await page.getByRole("button", { name: /Lead Disparo E2E/ }).getByText("LEAD TRÁFEGO PAGO").waitFor();
+    });
+
     await step("editar e apagar mensagem enviada: botões na mensagem, edição no lugar e erro claro sem servidor do WhatsApp", async () => {
       const { Client } = await import("pg");
       const c = new Client({ connectionString: process.env.TEST_DATABASE_OWNER_URL }); await c.connect();

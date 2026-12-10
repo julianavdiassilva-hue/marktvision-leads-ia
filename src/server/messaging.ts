@@ -84,11 +84,36 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
 
 export const DISPATCH_TAG = { name: "LEAD BOOT DISPARO", color: "#E8590C" };
 
+export const PAID_TRAFFIC_TAG = { name: "LEAD TRÁFEGO PAGO", color: "#2563EB" };
+
+/** Aplica uma etiqueta automática ao contato (a etiqueta é criada na empresa na primeira vez). */
+export async function applyAutoTag(db: Db, companyId: string, contactIds: string | string[], tag: { name: string; color: string }) {
+  const ids = Array.isArray(contactIds) ? contactIds : [contactIds];
+  if (!ids.length) return 0;
+  await db.exec(`insert into tags (company_id, name, color) values ($1, $2, $3) on conflict (company_id, lower(name)) do nothing`, [companyId, tag.name, tag.color]);
+  const t = await db.one<{ id: string }>(`select id from tags where company_id = $1 and lower(name) = lower($2)`, [companyId, tag.name]);
+  return db.exec(`insert into contact_tags (company_id, contact_id, tag_id, source) select $1, unnest($2::uuid[]), $3, 'rule' on conflict do nothing`, [companyId, ids, t.id]);
+}
+
 /** Etiqueta automática de quem respondeu a um disparo de base (criada na empresa na primeira vez). */
 export async function tagDispatchLead(db: Db, companyId: string, contactId: string) {
-  await db.exec(`insert into tags (company_id, name, color) values ($1, $2, $3) on conflict (company_id, lower(name)) do nothing`, [companyId, DISPATCH_TAG.name, DISPATCH_TAG.color]);
-  const t = await db.one<{ id: string }>(`select id from tags where company_id = $1 and lower(name) = lower($2)`, [companyId, DISPATCH_TAG.name]);
-  await db.exec(`insert into contact_tags (company_id, contact_id, tag_id, source) values ($1,$2,$3,'rule') on conflict do nothing`, [companyId, contactId, t.id]);
+  await applyAutoTag(db, companyId, contactId, DISPATCH_TAG);
+}
+
+/** Texto comparável: sem acentos, minúsculo, sem pontuação e espaços repetidos. */
+export const normPhrase = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * O lead veio de anúncio pago? (1) o WhatsApp marcou a mensagem como vinda de anúncio do Facebook/Instagram
+ * (clique para o WhatsApp — `referral` na API oficial); ou (2) a mensagem contém uma das frases prontas do anúncio
+ * cadastradas pela empresa.
+ */
+export function paidTrafficOf(m: { referral?: unknown; [k: string]: unknown }, body: string | null, phrases: string[]): { via: "ad" | "phrase"; headline?: string | null } | null {
+  const ref = m.referral as { source_type?: string; headline?: string; source_url?: string } | undefined;
+  if (ref && (ref.source_type === "ad" || ref.source_type === "post" || ref.source_url)) return { via: "ad", headline: ref.headline ?? null };
+  const b = normPhrase(body ?? "");
+  if (b && phrases.some((p) => { const n = normPhrase(p); return n.length >= 6 && b.includes(n); })) return { via: "phrase" };
+  return null;
 }
 
 /** A janela de atendimento de 24h está aberta? (última mensagem do contato há menos de 24h) */

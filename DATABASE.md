@@ -92,6 +92,9 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
 - `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
 
+## 0020 — Regras de etiqueta automática
+`companies.lead_rules jsonb` — `paidTrafficPhrases: string[]` (frases da mensagem pronta dos anúncios). Gravado pelo administrador da empresa com bypass restrito à própria linha (mesmo padrão dos dados cadastrais).
+
 ## 0019 — Editar e apagar mensagens
 `messages.edited_at`, `original_body` (primeiro texto, antes de qualquer edição), `deleted_at`, `deleted_by`. Mensagem apagada continua na tabela (auditoria); a tela mostra só "Mensagem apagada".
 

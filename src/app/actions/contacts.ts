@@ -5,7 +5,7 @@ import {
   resolveSelection, setConsent, setContactsStatus, updateContact, type ContactFilters,
 } from "@/server/services/contacts";
 import { createList, deleteList, updateList } from "@/server/services/lists";
-import { createTag, deleteTag, updateTag } from "@/server/services/tags";
+import { createTag, deleteTag, savePaidTrafficPhrases, updateTag } from "@/server/services/tags";
 import { invalid } from "@/server/errors";
 
 export async function createContactAction(_: ActionResult | null, fd: FormData): Promise<ActionResult<{ id: string }>> {
@@ -62,4 +62,11 @@ export async function updateTagAction(id: string, _: ActionResult | null, fd: Fo
 }
 export async function deleteTagAction(id: string) {
   return runAction(async (ctx) => { await deleteTag(ctx, id); });
+}
+
+export async function savePaidTrafficAction(phrases: string[]) {
+  return runAction(async (ctx) => {
+    const r = await savePaidTrafficPhrases(ctx, phrases);
+    return { message: r.applied ? `Frases salvas. ${r.applied} lead(s) dos últimos 30 dias receberam a etiqueta.` : "Frases salvas." };
+  });
 }

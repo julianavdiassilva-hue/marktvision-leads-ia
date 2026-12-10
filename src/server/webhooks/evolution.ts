@@ -11,10 +11,27 @@ import { enrichPeer } from "../integrations/whatsapp/lid";
 import { distributePending, handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
 
 type EvoKey = { remoteJid?: string; remoteJidAlt?: string; fromMe?: boolean; id?: string; participant?: string };
-type EvoMessage = { key?: EvoKey; pushName?: string; message?: Record<string, unknown>; messageType?: string; messageTimestamp?: number };
+type EvoMessage = { key?: EvoKey; pushName?: string; message?: Record<string, unknown>; messageType?: string; messageTimestamp?: number; contextInfo?: Record<string, unknown> | null };
 export type EvoPayload = { event?: string; instance?: string; data?: unknown };
 
 const STATUS: Record<string, string> = { SERVER_ACK: "sent", DELIVERY_ACK: "delivered", READ: "read", PLAYED: "read", ERROR: "failed" };
+
+/**
+ * Mensagem que veio de um anúncio do Facebook/Instagram (clique para o WhatsApp): o WhatsApp anexa os dados do
+ * anúncio (externalAdReply / conversionSource). Devolve no formato `referral` da API oficial.
+ */
+export function adReferral(m: EvoMessage): { source_type: string; headline?: string; source_url?: string; source_id?: string } | null {
+  const msg = (m.message ?? {}) as Record<string, { contextInfo?: Record<string, unknown> } | unknown>;
+  const ctxs = [m.contextInfo, ...Object.values(msg).map((v) => (v && typeof v === "object" ? (v as { contextInfo?: Record<string, unknown> }).contextInfo : null))]
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object");
+  for (const c of ctxs) {
+    const ad = c.externalAdReply as { title?: string; sourceUrl?: string; sourceId?: string; sourceType?: string } | undefined;
+    const conv = `${c.conversionSource ?? ""} ${c.entryPointConversionSource ?? ""} ${c.entryPointConversionApp ?? ""}`.toLowerCase();
+    if ((ad && (ad.sourceType === "ad" || ad.sourceId || /fb\.me|facebook|instagram/i.test(ad.sourceUrl ?? ""))) || /(^|[^a-z])(fb_ads|ctwa_ad|ads?)([^a-z]|$)/.test(conv))
+      return { source_type: "ad", headline: ad?.title, source_url: ad?.sourceUrl, source_id: ad?.sourceId };
+  }
+  return null;
+}
 
 /** Converte a mensagem do WhatsApp (Baileys) para o formato comum (tipo + conteúdo). */
 export function toCommon(m: EvoMessage): { type: string; [k: string]: unknown } {
@@ -29,6 +46,13 @@ export function toCommon(m: EvoMessage): { type: string; [k: string]: unknown } 
     const { jpegThumbnail: _t, contextInfo: _c, ...part } = v; void _t; void _c;
     return { type: t, [t]: { caption: v.caption, filename: v.fileName, mime_type: v.mimetype }, media_ref: { raw: { key: m.key, message: { [k]: part } } } };
   }
+  // mensagens com botões/listas enviadas por empresas e anúncios: mostra o texto
+  const inter = msg.interactiveMessage as { header?: { title?: string }; body?: { text?: string }; footer?: { text?: string } } | undefined;
+  const interText = [inter?.header?.title, inter?.body?.text, inter?.footer?.text].filter((x) => typeof x === "string" && x.trim()).join("\n");
+  if (interText) return { type: "text", text: { body: interText } };
+  const tpl = msg.templateMessage as { hydratedTemplate?: { hydratedContentText?: string }; hydratedFourRowTemplate?: { hydratedContentText?: string } } | undefined;
+  const tplText = tpl?.hydratedTemplate?.hydratedContentText ?? tpl?.hydratedFourRowTemplate?.hydratedContentText;
+  if (tplText) return { type: "text", text: { body: tplText } };
   const btn = (msg.buttonsResponseMessage as { selectedDisplayText?: string } | undefined) ?? (msg.templateButtonReplyMessage as { selectedDisplayText?: string } | undefined);
   if (btn?.selectedDisplayText) return { type: "button", button: { text: btn.selectedDisplayText } };
   const list = msg.listResponseMessage as { title?: string } | undefined;
@@ -147,7 +171,8 @@ export async function processEvolutionWebhook(p: EvoPayload) {
         if (await applyEditOrRevoke(db, conn.company_id, m)) { n++; continue; }
         const p0 = peerOf(m.key); if (!p0) continue;
         const peer = await enrichPeer(p0); // código @lid → telefone real (quando o WhatsApp informou à sessão)
-        const common = { ...toCommon(m), id: m.key.id, timestamp: m.messageTimestamp ? String(m.messageTimestamp) : undefined };
+        const ref = m.key.fromMe ? null : adReferral(m);
+        const common = { ...toCommon(m), id: m.key.id, timestamp: m.messageTimestamp ? String(m.messageTimestamp) : undefined, ...(ref ? { referral: ref } : {}) };
         if (m.key.fromMe) {
           // enviada pelo próprio celular (ou eco do envio da plataforma — ignorado pelo id repetido)
           await handleEchoes(db, conn, { message_echoes: [{ ...common, from: (conn.phone_number ?? "").replace(/\D/g, ""), to: peer.phone ?? undefined, to_user_id: peer.userId ?? undefined }] });

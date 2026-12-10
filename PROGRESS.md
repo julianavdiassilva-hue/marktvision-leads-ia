@@ -264,6 +264,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Etiqueta automática LEAD TRÁFEGO PAGO — ✅ (10/12/2026)
+- Lead que chega de anúncio do Facebook/Instagram (clique para o WhatsApp) recebe a etiqueta **LEAD TRÁFEGO PAGO** (azul) sozinho: QR Code pelo `externalAdReply`/`conversionSource` do WhatsApp; API oficial pelo `referral`.
+- Etiquetas → "Etiqueta automática de tráfego pago": frases da mensagem pronta dos anúncios (sem diferenciar maiúsculas/acentos/pontuação). Ao salvar, etiqueta quem chegou com a frase nos últimos 30 dias. Evento `contact.paid_traffic` (com o título do anúncio quando informado).
+- Mensagens com botões/listas (`interactiveMessage`, `templateMessage`) passam a mostrar o texto em vez de "[interactiveMessage]".
+- Migração 0020 (`companies.lead_rules`).
+
 ## Aba Disparos mostra todas as conversas enviadas — ✅ (09/12/2026)
 - A aba **Disparos** agora lista todas as conversas abertas pelos disparos (não só quem respondeu), com quem respondeu no topo e selo **Respondeu** / **Aguardando resposta**. Filtro rápido "Todos os enviados" / "Responderam (N)" (`?r=1`). O contador da aba continua contando só quem respondeu.
 
