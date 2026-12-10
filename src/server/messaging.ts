@@ -15,11 +15,13 @@ export const WINDOW_HOURS = 24;
  * Escolhe o vendedor para um lead novo, sem deixar ninguém sem atendimento:
  *  1) vendedores responsáveis pelo número de WhatsApp (se a empresa definiu);
  *  2) senão, qualquer vendedor ativo da empresa.
- * Sempre quem tem MENOS conversas abertas; empate: quem recebeu lead há mais tempo (rodízio).
+ * Rodízio: o próximo lead vai para quem está há mais tempo sem receber lead automático (nunca recebeu = primeiro).
  */
 export async function pickSeller(db: Db, companyId: string, connectionId: string, anySeller = true): Promise<string | null> {
-  const order = `order by (select count(*) from conversations c where c.company_id = $1 and c.assigned_user_id = cm.user_id and c.status <> 'closed'),
-                          (select max(c.created_at) from conversations c where c.company_id = $1 and c.assigned_user_id = cm.user_id) asc nulls first, cm.created_at
+  // rodízio de verdade: o próximo lead vai para quem está há mais tempo sem receber um lead automático
+  // (não pela quantidade de conversas abertas — conversas antigas nunca encerradas faziam um só vendedor receber tudo)
+  const order = `order by (select max(la.created_at) from lead_assignments la where la.company_id = $1 and la.user_id = cm.user_id and la.reason = 'auto') asc nulls first,
+                          cm.created_at, cm.user_id
                  limit 1`;
   const byNumber = await db.maybeOne<{ user_id: string }>(
     `select cm.user_id from whatsapp_connection_members m

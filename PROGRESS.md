@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Distribuição em rodízio de verdade — ✅ (10/12/2026)
+- Correção: os leads novos iam todos para a mesma vendedora (quem tinha MENOS conversas abertas recebia sempre; conversas antigas nunca encerradas dos outros desequilibravam).
+- Agora `pickSeller` entrega o próximo lead a quem está há mais tempo sem receber lead automático (`lead_assignments`, motivo `auto`); quem nunca recebeu vem primeiro. Continua respeitando os vendedores do número e o contato que já tem vendedor.
+
 ## Etiqueta automática LEAD TRÁFEGO PAGO — ✅ (10/12/2026)
 - Lead que chega de anúncio do Facebook/Instagram (clique para o WhatsApp) recebe a etiqueta **LEAD TRÁFEGO PAGO** (azul) sozinho: QR Code pelo `externalAdReply`/`conversionSource` do WhatsApp; API oficial pelo `referral`.
 - Etiquetas → "Etiqueta automática de tráfego pago": frases da mensagem pronta dos anúncios (sem diferenciar maiúsculas/acentos/pontuação). Ao salvar, etiqueta quem chegou com a frase nos últimos 30 dias. Evento `contact.paid_traffic` (com o título do anúncio quando informado).

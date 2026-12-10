@@ -99,6 +99,27 @@ describe("Distribuição automática de leads do WhatsApp", () => {
     await expect(distributePendingNow(vera)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("rodízio de verdade: vendedor com muitas conversas abertas antigas não impede o outro de receber (caso 'só Ana')", async () => {
+    // Beto acumula conversas abertas nunca encerradas; antes, Ana (menos abertas) recebia TODOS os leads novos
+    await owner(async (db) => {
+      await db.query("begin"); await db.query("select set_config('app.system','on',true)");
+      for (let i = 0; i < 6; i++) {
+        const ct = (await db.query(`insert into contacts (company_id, name, phone_e164, owner_user_id) values ($1,$2,$3,$4) returning id`,
+          [companyId, `Antigo ${i}`, `+55919222200${i}`, v2.user.id])).rows[0].id;
+        await db.query(`insert into conversations (company_id, contact_id, whatsapp_connection_id, assigned_user_id, status) values ($1,$2,$3,$4,'open')`,
+          [companyId, ct, connId, v2.user.id]);
+      }
+      await db.query("commit");
+    });
+    const phones = ["5591911110061", "5591911110062", "5591911110063", "5591911110064"];
+    for (const p of phones) await inbound(inst, p, `Rodizio ${p.slice(-2)}`);
+    const ids = await Promise.all(phones.map(async (p) => (await assigneeOf(p)).assigned_user_id));
+    expect(ids.filter((x) => x === v1.user.id)).toHaveLength(2);
+    expect(ids.filter((x) => x === v2.user.id)).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]); // alterna lead a lead
+    expect(ids[2]).not.toBe(ids[3]);
+  });
+
   it("vendedor desativado: o lead do contato dele vai para um vendedor ativo", async () => {
     await inbound(inst, "5591911110030", "Cliente Troca");
     const first = (await assigneeOf("5591911110030")).assigned_user_id!;
