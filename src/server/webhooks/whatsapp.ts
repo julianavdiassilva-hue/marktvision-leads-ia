@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { recordEvent } from "../events";
-import { applyAutoTag, ensureConversation, PAID_TRAFFIC_TAG, paidTrafficOf, recordAssignment, resolveAssignee, tagDispatchLead } from "../messaging";
+import { applyAutoTag, ensureConversation, PAID_TRAFFIC_TAG, PERSONAL_CONV, paidTrafficOf, recordAssignment, resolveAssignee, tagDispatchLead } from "../messaging";
 import { normalizePhone } from "@/lib/phone";
 import { enqueueMediaDownload, MEDIA_TYPES } from "../services/media";
 import type { MediaRef } from "../integrations/whatsapp/provider";
@@ -159,8 +159,9 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
         [conn.company_id, { conversationId: convId, body: "Pronto! Você não receberá mais mensagens nossas. Se mudar de ideia, é só nos chamar.", senderType: "system" }]);
     } else {
       // Chatbot IA: liga automaticamente conforme o modo da campanha de origem ou a regra de novos contatos
+      // WhatsApp do vendedor: o chatbot nunca liga sozinho (o próprio vendedor atende; pode ligar manualmente na conversa)
       const conv = await db.one<{ ai_enabled: boolean; handled_by: string; response_mode: string | null; auto_new: boolean }>(
-        `select cv.ai_enabled, cv.handled_by, ca.response_mode, coalesce(s.auto_reply_new and s.enabled, false) as auto_new
+        `select cv.ai_enabled, cv.handled_by, ca.response_mode, coalesce(s.auto_reply_new and s.enabled, false) and not ${PERSONAL_CONV()} as auto_new
            from conversations cv left join campaigns ca on ca.id = cv.origin_campaign_id left join ai_settings s on s.company_id = cv.company_id where cv.id = $1`, [convId]);
       let aiOn = conv.ai_enabled;
       if (!aiOn && conv.handled_by === "none" && ((conv.response_mode && conv.response_mode !== "human") || (!conv.response_mode && conv.auto_new))) {

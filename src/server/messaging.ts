@@ -35,15 +35,40 @@ export async function pickSeller(db: Db, companyId: string, connectionId: string
   return fromTeam?.user_id ?? null;
 }
 
-export type AssignReason = "auto" | "history" | "transfer" | "assumed";
+export type AssignReason = "auto" | "history" | "transfer" | "assumed" | "personal";
 /** Registra a distribuição (painel do administrador e avisos ao vendedor/administrador). */
 export async function recordAssignment(db: Db, a: { companyId: string; conversationId: string; contactId: string; userId: string; reason: AssignReason; by?: string | null; preview?: string | null }) {
   await db.exec(`insert into lead_assignments (company_id, conversation_id, contact_id, user_id, reason, assigned_by, preview) values ($1,$2,$3,$4,$5,$6,left($7, 300))`,
     [a.companyId, a.conversationId, a.contactId, a.userId, a.reason, a.by ?? null, a.preview ?? null]);
 }
 
-/** Responsável pelo lead: o vendedor do contato; senão, distribuição automática. O contato passa a ser do vendedor. */
+/** Dono do número quando é o WhatsApp de um vendedor (e ele continua ativo na empresa). */
+export async function personalOwnerOf(db: Db, companyId: string, connectionId: string | null) {
+  if (!connectionId) return null;
+  const r = await db.maybeOne<{ owner_user_id: string }>(
+    `select w.owner_user_id from whatsapp_connections w
+       join company_memberships cm on cm.user_id = w.owner_user_id and cm.company_id = w.company_id and cm.is_active
+       join users u on u.id = w.owner_user_id and u.is_active
+      where w.id = $1 and w.company_id = $2`, [connectionId, companyId]);
+  return r?.owner_user_id ?? null;
+}
+
+/** SQL: a conversa é do WhatsApp de um vendedor (alias da conversa = cv). */
+export const PERSONAL_CONV = (alias = "cv") =>
+  `exists (select 1 from whatsapp_connections pw where pw.id = ${alias}.whatsapp_connection_id and pw.owner_user_id is not null)`;
+
+/**
+ * Responsável pelo lead: no WhatsApp de um vendedor, SEMPRE o dono do número; senão o vendedor do contato;
+ * senão, distribuição automática. O contato passa a ser do vendedor (no número pessoal, só se ainda não tiver vendedor).
+ */
 export async function resolveAssignee(db: Db, companyId: string, contactId: string, connectionId: string, distribute: boolean) {
+  const personal = await personalOwnerOf(db, companyId, connectionId);
+  if (personal) {
+    await db.exec(`update contacts ct set owner_user_id = $3 where ct.id = $1 and ct.company_id = $2 and (ct.owner_user_id is null or not exists (
+                     select 1 from company_memberships cm join users u on u.id = cm.user_id and u.is_active
+                      where cm.company_id = ct.company_id and cm.user_id = ct.owner_user_id and cm.is_active))`, [contactId, companyId, personal]);
+    return personal;
+  }
   // o vendedor dono do contato só vale se continua ativo na empresa (desativado: o lead é redistribuído)
   const c = await db.maybeOne<{ owner_user_id: string | null; owner_active: boolean }>(
     `select ct.owner_user_id, exists (select 1 from company_memberships cm join users u on u.id = cm.user_id and u.is_active
@@ -70,7 +95,7 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
     if (distribute && !existing.assigned_user_id && existing.status !== "closed" && !existing.origin_campaign_id && !originCampaignId) {
       const userId = await resolveAssignee(db, companyId, contactId, connectionId, true);
       if (userId && await db.exec(`update conversations set assigned_user_id = $2 where id = $1 and assigned_user_id is null`, [existing.id, userId]))
-        await recordAssignment(db, { companyId, conversationId: existing.id, contactId, userId, reason: "auto" });
+        await recordAssignment(db, { companyId, conversationId: existing.id, contactId, userId, reason: (await personalOwnerOf(db, companyId, connectionId)) ? "personal" : "auto" });
     }
     return existing.id;
   }
@@ -80,7 +105,7 @@ export async function ensureConversation(db: Db, companyId: string, contactId: s
   const created = await db.exec(
     `insert into conversations (id, company_id, contact_id, whatsapp_connection_id, assigned_user_id, origin_campaign_id)
      values ($1,$2,$3,$4,$5,$6) on conflict do nothing`, [id, companyId, contactId, connectionId, userId, originCampaignId ?? null]);
-  if (created && userId && distribute) await recordAssignment(db, { companyId, conversationId: id, contactId, userId, reason: "auto" });
+  if (created && userId && distribute) await recordAssignment(db, { companyId, conversationId: id, contactId, userId, reason: (await personalOwnerOf(db, companyId, connectionId)) ? "personal" : "auto" });
   return (await db.one<{ id: string }>(`select id from conversations where company_id = $1 and contact_id = $2 and whatsapp_connection_id = $3`, [companyId, contactId, connectionId])).id;
 }
 

@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## WhatsApp do vendedor — Integração (5 novos, phase23) ✅ (222/222) · E2E (1 novo) ✅ (75/75)
+Lead no número da Ana vai para a Ana (motivo personal, sem chatbot; na central o chatbot liga); cliente do Beto que escreve para a Ana: conversa do número dela é da Ana e o Beto não a vê; transferência/redistribuição não movem; fora das campanhas e dos vendedores do número; vendedor conecta o próprio (reaproveita), outro vendedor não mexe, vendedor não conecta número da empresa, desconectar o próprio. E2E: menu e página Meu WhatsApp (screenshot 40).
+
 ## Um login, várias empresas — Integração (6 novos, phase22) ✅ (217/217) · E2E (1 novo) ✅ (74/74)
 Vincular 3 empresas e trocar perfil; só admin geral vincula/retira; troca de empresa sem sair com dados isolados e recusa de empresa alheia; último login lembra a empresa; admin de uma empresa não altera login/senha de quem tem outras empresas (via `user_other_companies`, que atravessa o RLS só para contar); retirar acesso move a sessão para outra empresa e bloqueia retirar a última. E2E: admin adiciona empresa, a pessoa alterna no topo (perfil de vendedor aplicado), próxima entrada lembra a empresa, retirar acesso (screenshots 38–39).
 

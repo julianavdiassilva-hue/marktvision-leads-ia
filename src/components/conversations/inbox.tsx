@@ -145,6 +145,7 @@ export function Inbox({ list, detail, filter, team, tags, quickReplies, perms, d
                     {filter === "dispatch" && (c.replied
                       ? <span className="rounded-full bg-brand px-2 py-0.5 text-[11.5px] font-bold text-white">Respondeu</span>
                       : <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-muted">Aguardando resposta</span>)}
+                    {c.personal && <span data-testid="chip-whatsapp-vendedor" className="rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[11.5px] font-bold text-[#1E40AF]">{perms.isSeller ? "Meu WhatsApp" : c.connection_name}</span>}
                     {c.tags.slice(0, 2).map((t) => <TagChip key={t.id} name={t.name} color={t.color} />)}
                     {!perms.isSeller && <span className="text-[12px] text-muted">{c.assigned_name ?? "Sem responsável"}</span>}
                   </span>

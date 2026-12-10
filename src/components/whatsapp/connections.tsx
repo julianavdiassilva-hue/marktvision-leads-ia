@@ -39,7 +39,8 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2.5"><h3 className="text-[19px] font-bold">{c.display_name}</h3><Badge tone={tone}>{label}</Badge><Badge tone="gray">{MODE[c.connection_mode] ?? c.connection_mode}</Badge>
-            {c.settings?.campaigns === false ? <Badge tone="amber">Só atendimento</Badge> : <Badge tone="green">Faz disparos</Badge>}</div>
+            {c.owner_user_id ? <Badge tone="blue">WhatsApp do vendedor: {c.owner_name ?? "—"}</Badge>
+              : c.settings?.campaigns === false ? <Badge tone="amber">Só atendimento</Badge> : <Badge tone="green">Faz disparos</Badge>}</div>
           <p className="mt-1 text-[16px] font-semibold tabular-nums">{c.phone_number ?? "Número não informado"}</p>
           <p className="mt-1 text-[14px] text-muted">
             Conectado em {fmtDateTime(c.connected_at)} · última sincronização {fmtDateTime(c.last_sync_at)}
@@ -60,16 +61,20 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
           {canManage && c.status === "disconnected" && <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => run(() => disconnectAction(c.id, true), "Excluir esta conexão? As conversas deste número saem da Central (o histórico continua salvo no contato e nos relatórios).")}>Excluir</button>}
         </div>
       </div>
-      {c.provider === "evolution" && c.status !== "connected" && canManage && (
+      {c.owner_user_id && c.status !== "connected" && <p className="mt-3 text-[14px] text-muted">Quem reconecta é o próprio vendedor, em “Meu WhatsApp”, com o celular dele.</p>}
+      {c.provider === "evolution" && c.status !== "connected" && canManage && !c.owner_user_id && (
         <div className="mt-3 flex items-center gap-3"><QrConnect ready reuse={{ id: c.id, name: c.display_name }} label="Gerar novo QR Code" /><span className="text-[14px] text-muted">O histórico de conversas é mantido.</span></div>
       )}
       {c.provider !== "evolution" && c.status === "disconnected" && <p className="mt-3 text-[14px] text-muted">Para reconectar, use a integração oficial com o mesmo número: a conexão é retomada com o histórico preservado.</p>}
       {msg && <p role={msg.ok ? "status" : "alert"} className={clsx("mt-3 text-[14.5px] font-medium", msg.ok ? "text-brand-dark" : "text-danger")}>{msg.text}</p>}
-      {canManage && (
+      {canManage && c.owner_user_id && (
+        <p className="mt-4 border-t border-line pt-4 text-[14px] text-muted">Tudo que chega neste número vai sempre para {c.owner_name ?? "o vendedor"}. Não entra no rodízio da central, não faz disparos e o chatbot não responde sozinho.</p>
+      )}
+      {canManage && !c.owner_user_id && (
         <div className="mt-4 grid gap-4 border-t border-line pt-4 lg:grid-cols-[1fr_260px]">
           <div>
             <p className="label">Vendedores responsáveis por este número</p>
-            <p className="mb-2 text-[13px] text-muted">Novas conversas de contatos sem responsável são distribuídas entre eles (quem tiver menos conversas abertas recebe).</p>
+            <p className="mb-2 text-[13px] text-muted">Novas conversas de contatos sem responsável são distribuídas entre eles em rodízio (um lead para cada, na vez).</p>
             <div className="flex flex-wrap gap-2">
               {team.map((t) => (
                 <label key={t.id} className={clsx("flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[14.5px]", sel.has(t.id) ? "border-brand bg-brand-50 font-semibold" : "border-line")}>

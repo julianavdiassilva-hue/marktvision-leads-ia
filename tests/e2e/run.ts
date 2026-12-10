@@ -532,6 +532,18 @@ async function main() {
       const r = await page.request.get(`${BASE}/whatsapp`, { maxRedirects: 0 });
       assert(r.status() === 307, "vendedor acessou /whatsapp: " + r.status());
     });
+    await step("vendedor tem “Meu WhatsApp” para ligar o próprio número ao seu acesso", async () => {
+      assert((await navLabels(page)).includes("Meu WhatsApp"), "menu do vendedor sem Meu WhatsApp");
+      await page.getByRole("link", { name: "Meu WhatsApp" }).click();
+      await page.waitForURL(/\/meu-whatsapp$/);
+      await page.getByTestId("meu-whatsapp").getByText("Você ainda não conectou o seu WhatsApp.").waitFor();
+      const btn = page.getByRole("button", { name: /^Conectar meu WhatsApp/ });
+      await btn.waitFor();
+      assert(await btn.isDisabled(), "botão de QR ativo sem servidor configurado");
+      await page.getByText("A conexão por QR Code ainda não está ativa nesta instalação").waitFor();
+      await page.getByText(/vai sempre para você/).waitFor();
+      await page.screenshot({ path: `${SHOTS}/40-meu-whatsapp.png`, fullPage: true });
+    });
 
     console.log("Fase 06 — central de conversas");
     await step("mensagem recebida pelo WhatsApp (webhook autenticado) aparece na central com não lidas", async () => {

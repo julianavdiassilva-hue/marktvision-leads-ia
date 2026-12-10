@@ -3,7 +3,7 @@ import { evolutionConfig } from "../integrations/whatsapp/evolution";
 import { z } from "zod";
 import type { AuthContext } from "../auth/core";
 import { withScope, SYSTEM, type Db } from "../db";
-import { AppError, notFound } from "../errors";
+import { AppError, invalid, notFound } from "../errors";
 import { assertCompany, assertCompanyAdmin, assertFeature, scopeOf } from "../guards";
 import { audit } from "../audit";
 import { companyLimits } from "../permissions";
@@ -27,6 +27,8 @@ export type ConnectionRow = {
   status: string; connected_at: string | null; last_sync_at: string | null; last_error: string | null; quality_rating: string | null;
   settings: { per_minute?: number; campaigns?: boolean }; templates: number; messages_month: number; provider: string;
   connection_mode: string; onboarding: Record<string, unknown>;
+  /** WhatsApp de um vendedor (ligado ao perfil dele). */
+  owner_user_id: string | null; owner_name: string | null;
 };
 
 const providerError = (e: unknown) => (e instanceof ProviderError ? new AppError("INTEGRATION", e.message) : e);
@@ -37,10 +39,11 @@ export async function listConnections(ctx: AuthContext) {
   return withScope(scopeOf(ctx), (db) => db.query<ConnectionRow>(
     `select w.id, w.display_name, w.phone_number, w.phone_number_id, w.business_account_id, w.status, w.connected_at, w.last_sync_at,
             w.last_error, w.quality_rating, w.settings, w.provider, w.connection_mode, w.onboarding,
+            w.owner_user_id, (select u.name from users u where u.id = w.owner_user_id) as owner_name,
             (select count(*)::int from whatsapp_templates t where t.connection_id = w.id) as templates,
             (select count(*)::int from messages m join conversations cv on cv.id = m.conversation_id
               where cv.whatsapp_connection_id = w.id and m.direction = 'outbound' and m.created_at >= date_trunc('month', now())) as messages_month
-       from whatsapp_connections w where w.company_id = $1 order by w.created_at`, [companyId]));
+       from whatsapp_connections w where w.company_id = $1 order by (w.owner_user_id is not null), w.created_at`, [companyId]));
 }
 
 /** Credenciais descriptografadas — uso exclusivo do servidor (envio e webhooks). */
@@ -94,6 +97,18 @@ export async function connectNumber(ctx: AuthContext, raw: ConnectInput, existin
   });
 }
 
+/** Pode mexer no número: administrador (WhatsApp Comercial) ou o próprio vendedor dono do número. */
+async function loadManageable(db: Db, ctx: AuthContext, companyId: string, id: string) {
+  parse(uuid, id);
+  const w = await db.maybeOne<{ id: string; status: string; owner_user_id: string | null }>(
+    `select id, status, owner_user_id from whatsapp_connections where id = $1 and company_id = $2`, [id, companyId]);
+  if (!w) throw notFound("Conexão não encontrada.");
+  if (w.owner_user_id && w.owner_user_id === ctx.user.id) return w;
+  assertFeature(ctx, "whatsapp");
+  assertCompanyAdmin(ctx);
+  return w;
+}
+
 async function loadOwn(db: Db, companyId: string, id: string) {
   parse(uuid, id);
   const w = await db.maybeOne<{ id: string; status: string }>(`select id, status from whatsapp_connections where id=$1 and company_id=$2`, [id, companyId]);
@@ -142,10 +157,8 @@ export async function syncTemplates(ctx: AuthContext, id: string) {
 
 export async function disconnectNumber(ctx: AuthContext, id: string, remove = false) {
   const companyId = assertCompany(ctx);
-  assertFeature(ctx, "whatsapp");
-  assertCompanyAdmin(ctx);
   return withScope(scopeOf(ctx), async (db) => {
-    await loadOwn(db, companyId, id);
+    await loadManageable(db, ctx, companyId, id);
     const running = await db.maybeOne<{ n: number }>(`select count(*)::int as n from campaigns where whatsapp_connection_id = $1 and status in ('running','scheduled')`, [id]);
     if (running && running.n > 0) throw new AppError("CONFLICT", "Há campanhas em andamento ou programadas com este número. Pause-as antes de desconectar.");
     const ev = await db.maybeOne<{ provider: string; instance_name: string | null }>(`select provider, instance_name from whatsapp_connections where id = $1`, [id]);
@@ -184,6 +197,8 @@ export async function setConnectionCampaignUse(ctx: AuthContext, id: string, ena
   assertCompanyAdmin(ctx);
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, id);
+    if (enabled && await db.maybeOne(`select 1 from whatsapp_connections where id = $1 and owner_user_id is not null`, [id]))
+      throw invalid("Este é o WhatsApp de um vendedor: ele não faz disparos de campanhas.");
     await db.exec(`update whatsapp_connections set settings = settings || $2 where id = $1`, [id, { campaigns: !!enabled }]);
   });
 }
@@ -329,6 +344,8 @@ export async function setConnectionMembers(ctx: AuthContext, connectionId: strin
   const ids = parse(z.array(uuid).max(500), userIds);
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, connectionId);
+    if (await db.maybeOne(`select 1 from whatsapp_connections where id = $1 and owner_user_id is not null`, [connectionId]))
+      throw invalid("Este é o WhatsApp de um vendedor: tudo que chega nele vai sempre para o dono do número.");
     const valid = (await db.query<{ user_id: string }>(`select user_id from company_memberships where company_id = $1 and is_active and user_id = any($2::uuid[])`, [companyId, ids])).map((r) => r.user_id);
     await db.exec(`delete from whatsapp_connection_members where connection_id = $1 and not (user_id = any($2::uuid[]))`, [connectionId, valid]);
     await db.exec(`insert into whatsapp_connection_members (company_id, connection_id, user_id) select $1, $2, unnest($3::uuid[]) on conflict do nothing`, [companyId, connectionId, valid]);
@@ -395,11 +412,22 @@ export async function connectionDiagnostics(ctx: AuthContext): Promise<Diagnosti
  * Passo 1 (QR Code). `purpose`: "attendance" = número principal, só atende (nunca dispara);
  * "dispatch" = chip de disparo (usado no rodízio das campanhas). Sem indicação: atende e dispara.
  */
-export async function startQrConnection(ctx: AuthContext, displayName: string, reuseId?: string, purpose?: "attendance" | "dispatch") {
+export async function startQrConnection(ctx: AuthContext, displayName: string, reuseId?: string, purpose?: "attendance" | "dispatch" | "personal") {
   const companyId = assertCompany(ctx);
-  assertFeature(ctx, "whatsapp");
-  assertCompanyAdmin(ctx);
-  const name = parse(requiredText("o nome da conexão", 80), displayName || "WhatsApp");
+  // "personal" = WhatsApp do vendedor: o próprio usuário conecta o número dele (ligado ao seu perfil)
+  const personal = purpose === "personal";
+  if (personal) {
+    assertFeature(ctx, "conversations");
+    if (ctx.user.isPlatformAdmin && !ctx.memberships.some((m) => m.companyId === companyId))
+      throw invalid("O administrador geral não tem WhatsApp próprio na empresa. Entre com o login do vendedor.");
+    const mine = await withScope(scopeOf(ctx), (db) => db.maybeOne<{ id: string }>(
+      `select id from whatsapp_connections where company_id = $1 and owner_user_id = $2`, [companyId, ctx.user.id]));
+    reuseId = mine?.id; // cada pessoa tem um único WhatsApp próprio: reconectar reaproveita
+  } else {
+    assertFeature(ctx, "whatsapp");
+    assertCompanyAdmin(ctx);
+  }
+  const name = personal ? `WhatsApp de ${ctx.user.name}`.slice(0, 80) : parse(requiredText("o nome da conexão", 80), displayName || "WhatsApp");
   const { evolutionApi } = await import("../integrations/whatsapp/evolution");
   // na instalação local os webhooks usam a rede interna do Docker (EVOLUTION_WEBHOOK_BASE)
   const base = (process.env.EVOLUTION_WEBHOOK_BASE || appBaseUrl()).replace(/\/$/, "");
@@ -411,22 +439,22 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
     let id = reuseId;
     let oldInstance: string | null = null;
     if (id) {
-      await loadOwn(db, companyId, id);
+      if (personal) await loadManageable(db, ctx, companyId, id); else await loadOwn(db, companyId, id);
       oldInstance = (await db.one<{ instance_name: string | null }>(`select instance_name from whatsapp_connections where id = $1`, [id])).instance_name;
     } else {
       const limits = await companyLimits(db, companyId);
       const { n } = await db.one<{ n: number }>(`select count(*)::int as n from whatsapp_connections where company_id = $1`, [companyId]);
       if (limits.max_whatsapp_connections != null && n >= limits.max_whatsapp_connections)
-        throw new AppError("LIMIT", `Limite de ${limits.max_whatsapp_connections} número(s) de WhatsApp do plano atingido.`);
+        throw new AppError("LIMIT", `Limite de ${limits.max_whatsapp_connections} número(s) de WhatsApp do plano atingido.${personal ? " Fale com o administrador da empresa." : ""}`);
       id = randomUUID();
     }
     const instance = `mv-${id.slice(0, 8)}-${randomBytes(3).toString("hex")}`;
     await db.exec(
-      `insert into whatsapp_connections (id, company_id, provider, connection_mode, display_name, instance_name, webhook_secret_hash, status, settings, created_by)
-       values ($1,$2,'evolution','qr',$3,$4,$5,'pending',$6,$7)
+      `insert into whatsapp_connections (id, company_id, provider, connection_mode, display_name, instance_name, webhook_secret_hash, status, settings, created_by, owner_user_id)
+       values ($1,$2,'evolution','qr',$3,$4,$5,'pending',$6,$7,$8)
        on conflict (id) do update set display_name = excluded.display_name, instance_name = excluded.instance_name,
          webhook_secret_hash = excluded.webhook_secret_hash, status = 'pending', last_error = null`,
-      [id, companyId, name, instance, hashSecret(secret), { per_minute: 10, campaigns: purpose !== "attendance" }, ctx.user.id]);
+      [id, companyId, name, instance, hashSecret(secret), { per_minute: 10, campaigns: purpose !== "attendance" && !personal }, ctx.user.id, personal ? ctx.user.id : null]);
     await audit(db, ctx, "whatsapp.qr_start", { type: "whatsapp_connection", id }, { instance });
     return { id: id!, instance, oldInstance };
   });
@@ -448,10 +476,8 @@ export async function startQrConnection(ctx: AuthContext, displayName: string, r
 /** Encerra uma sessão de QR Code que não foi lida (janela fechada): apaga a sessão no servidor de conexão. */
 export async function cancelQrConnection(ctx: AuthContext, id: string) {
   const companyId = assertCompany(ctx);
-  assertFeature(ctx, "whatsapp");
-  assertCompanyAdmin(ctx);
   const w = await withScope(scopeOf(ctx), async (db) => {
-    await loadOwn(db, companyId, id);
+    await loadManageable(db, ctx, companyId, id);
     return db.one<{ status: string; instance_name: string | null; connected_at: string | null }>(`select status, instance_name, connected_at from whatsapp_connections where id = $1`, [id]);
   });
   if (w.status !== "pending") return; // já conectou: nada a cancelar
@@ -478,10 +504,9 @@ export async function cleanupAbandonedQr() {
 /** Passo 2 (repetido a cada ~15s): situação da conexão e QR atualizado; opcionalmente código de pareamento. */
 export async function pollQrConnection(ctx: AuthContext, id: string, phoneForPairing?: string) {
   const companyId = assertCompany(ctx);
-  assertFeature(ctx, "whatsapp");
   const { evolutionApi } = await import("../integrations/whatsapp/evolution");
   return withScope(scopeOf(ctx), async (db) => {
-    await loadOwn(db, companyId, id);
+    await loadManageable(db, ctx, companyId, id);
     const w = await db.one<{ instance_name: string; status: string; phone_number: string | null; last_error: string | null }>(`select instance_name, status, phone_number, last_error from whatsapp_connections where id = $1`, [id]);
     try {
       const st = await evolutionApi.state(w.instance_name);
@@ -492,5 +517,28 @@ export async function pollQrConnection(ctx: AuthContext, id: string, phoneForPai
       const qr = await evolutionApi.connect(w.instance_name, phoneForPairing);
       return { connected: false, phone: null, qr, problem: w.status === "pending" ? w.last_error : null };
     } catch (e) { throw providerError(e); }
+  });
+}
+
+// ---------------------------------------------------------------------
+// WhatsApp do vendedor ("Meu WhatsApp")
+// ---------------------------------------------------------------------
+export type MyWhatsapp = {
+  connection: { id: string; display_name: string; phone_number: string | null; status: string; connected_at: string | null; last_error: string | null } | null;
+  ready: boolean; open: number; month: number;
+};
+
+/** O número próprio do usuário logado na empresa ativa (ou null) e números do atendimento dele por esse WhatsApp. */
+export async function myWhatsapp(ctx: AuthContext): Promise<MyWhatsapp> {
+  const companyId = assertCompany(ctx);
+  assertFeature(ctx, "conversations");
+  return withScope(scopeOf(ctx), async (db) => {
+    const connection = await db.maybeOne<NonNullable<MyWhatsapp["connection"]>>(
+      `select id, display_name, phone_number, status, connected_at, last_error from whatsapp_connections where company_id = $1 and owner_user_id = $2`, [companyId, ctx.user.id]);
+    const stats = connection ? await db.one<{ open: number; month: number }>(
+      `select (select count(*)::int from conversations where whatsapp_connection_id = $1 and status <> 'closed' and archived_at is null) as open,
+              (select count(*)::int from conversations where whatsapp_connection_id = $1 and created_at >= date_trunc('month', now())) as month`, [connection.id])
+      : { open: 0, month: 0 };
+    return { connection, ready: qrConfig().ready, ...stats };
   });
 }

@@ -5,7 +5,7 @@ import { withScope, type Db } from "../db";
 import { AppError, forbidden, invalid, notFound } from "../errors";
 import { assertCompany, assertFeature, hasFeature, isCompanyAdmin, scopeOf } from "../guards";
 import { recordEvent } from "../events";
-import { recordAssignment, sendAndRecord, windowOpen } from "../messaging";
+import { PERSONAL_CONV, recordAssignment, sendAndRecord, windowOpen } from "../messaging";
 import { credentialsOf } from "./whatsapp";
 import { PROVIDERS } from "../integrations/whatsapp/meta";
 import { ProviderError } from "../integrations/whatsapp/provider";
@@ -24,6 +24,8 @@ export type ConversationRow = {
   tags: { id: string; name: string; color: string }[];
   /** O cliente já escreveu alguma vez (usado na aba Disparos). */
   replied?: boolean;
+  /** Conversa no WhatsApp de um vendedor (número ligado ao perfil dele). */
+  personal?: boolean;
 };
 
 /** Vendedor: somente conversas atribuídas a ele. Admin: todas da empresa. */
@@ -62,9 +64,9 @@ export async function listConversations(ctx: AuthContext, f: { filter?: ConvFilt
   const rows = await withScope(scopeOf(ctx), (db) => db.query<ConversationRow & { group_size: number }>(
     `select x.id, x.contact_id, x.contact_name, x.organization, x.phone_e164, x.g_preview as last_message_preview, x.g_last_at as last_message_at,
             x.g_unread::int as unread_count, x.status, x.ai_enabled, x.handled_by, x.assigned_user_id, x.assigned_name, x.connection_name, x.provider, x.tags, x.group_size::int,
-            x.replied
+            x.replied, x.personal
        from (select cv.id, cv.contact_id, c.name as contact_name, c.organization, c.phone_e164, cv.status, cv.ai_enabled, cv.handled_by, cv.assigned_user_id,
-                    u.name as assigned_name, w.display_name as connection_name, w.provider,
+                    u.name as assigned_name, w.display_name as connection_name, w.provider, (w.owner_user_id is not null) as personal,
                     coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color) order by t.name)
                                 from contact_tags ct join tags t on t.id = ct.tag_id where ct.contact_id = c.id), '[]') as tags,
                     row_number() over (partition by cv.contact_id order by cv.last_inbound_at desc nulls last, cv.last_message_at desc nulls last) as rn,
@@ -386,8 +388,11 @@ export async function transferConversation(ctx: AuthContext, id: string, toUserI
 }
 
 async function applyTransfer(db: Db, ctx: AuthContext, companyId: string, c: { id: string; contact_id: string; assigned_user_id: string | null }, toUserId: string | null, preview?: string | null) {
-  await db.exec(`update conversations set assigned_user_id = $3 where company_id = $1 and contact_id = $2 and (id = $4 or archived_at is null)`,
-    [companyId, c.contact_id, toUserId, c.id]); // o cliente inteiro muda de vendedor (todos os números)
+  // o cliente inteiro muda de vendedor (todos os números) — exceto as conversas no WhatsApp pessoal de um vendedor,
+  // que continuam com o dono do número (a não ser que seja justamente essa a conversa transferida)
+  await db.exec(`update conversations cv set assigned_user_id = $3 where cv.company_id = $1 and cv.contact_id = $2
+                   and (cv.id = $4 or (cv.archived_at is null and not ${PERSONAL_CONV()}))`,
+    [companyId, c.contact_id, toUserId, c.id]);
   // o contato acompanha a conversa: o novo vendedor passa a vê-lo também em Contatos e CRM
   await db.exec(`update contacts set owner_user_id = $2 where id = $1`, [c.contact_id, toUserId]);
   await db.exec(`update opportunities set owner_user_id = $2 where contact_id = $1 and status = 'open'`, [c.contact_id, toUserId]);
@@ -421,6 +426,7 @@ export async function redistributeConversations(ctx: AuthContext, raw: z.input<t
     const convs = await db.query<{ id: string; contact_id: string; assigned_user_id: string; preview: string | null }>(
       `select cv.id, cv.contact_id, cv.assigned_user_id, cv.last_message_preview as preview from conversations cv
         where cv.company_id = $1 and cv.assigned_user_id = $2 and cv.status <> 'closed' and cv.archived_at is null
+          and not ${PERSONAL_CONV()} -- WhatsApp do próprio vendedor não é redistribuído
           ${i.scope === "pendentes" ? "and (select m.direction from messages m where m.conversation_id = cv.id order by m.created_at desc limit 1) = 'inbound'" : ""}
         order by cv.last_message_at desc nulls last`, [companyId, i.fromUserId]);
     // rodízio equilibrado: cada conversa vai para quem está com menos conversas abertas no momento

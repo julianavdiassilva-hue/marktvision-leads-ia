@@ -92,6 +92,10 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
 - `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
 
+## 0022 — WhatsApp do vendedor
+- `whatsapp_connections.owner_user_id` (número ligado ao perfil de um vendedor; único por pessoa e empresa — `wa_owner_uq`).
+- `lead_assignments.reason` aceita `personal` (lead que chegou no WhatsApp do próprio vendedor; não conta no rodízio da central).
+
 ## 0021 — Um login, várias empresas
 - `users.last_company_id` (empresa escolhida por último; o próximo login abre nela).
 - Função `user_other_companies(user, company)` (`security definer`): devolve só QUANTAS outras empresas ativas o login tem, sem revelar quais. Usada para impedir que o administrador de uma empresa altere login/senha de quem também acessa outras empresas.

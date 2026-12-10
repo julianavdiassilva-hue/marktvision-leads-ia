@@ -264,6 +264,14 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## WhatsApp do vendedor — ✅ (10/12/2026)
+- Menu **Meu WhatsApp** (todo usuário com Conversas): o próprio vendedor conecta o WhatsApp corporativo dele por QR Code; reconecta e desconecta ali. Um número próprio por pessoa (gerar de novo reaproveita).
+- Tudo que chega nesse número vai **sempre para o dono** (motivo `personal`, fora do rodízio), mesmo que o cliente já seja de outro vendedor — o contato continua com o vendedor que já o tinha; se não tinha, passa a ser do dono do número.
+- Chatbot não liga sozinho nesse número (pode ser ligado manualmente na conversa); o número não aparece nas campanhas, não aceita "usar nos disparos" nem "vendedores do número".
+- Transferir o cliente na central ou redistribuir as conversas do vendedor não move as conversas do WhatsApp dele.
+- WhatsApp Comercial (admin): selo "WhatsApp do vendedor: Nome", pode desconectar/excluir; quem reconecta é o vendedor. Conversas: selo "Meu WhatsApp" (vendedor) ou o nome do número (admin). Conta no limite de números do plano.
+- Migração 0022.
+
 ## Um login, várias empresas — ✅ (10/12/2026)
 - Quem tem 2, 3 ou mais empresas entra com UM login e troca de empresa no topo da tela ("Empresa:"), sem sair. Os dados de cada empresa continuam isolados (serviço + RLS), e o perfil (administrador/vendedor) e as permissões valem por empresa.
 - Administrador geral → Usuários → abrir a pessoa → **Empresas deste acesso**: "Adicionar empresa" (com o tipo de acesso), trocar o tipo por empresa, "Retirar acesso" (mantém o histórico; a última empresa não pode ser retirada — usar Desativar).

@@ -10,7 +10,7 @@ import type { QrResult } from "@/server/integrations/whatsapp/evolution";
 export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, defaultName, description }: {
   ready: boolean; reuse?: { id: string; name: string }; label?: string;
   /** attendance = número principal (só atende); dispatch = chip de disparo das campanhas */
-  purpose?: "attendance" | "dispatch"; defaultName?: string; description?: string;
+  purpose?: "attendance" | "dispatch" | "personal"; defaultName?: string; description?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -81,15 +81,20 @@ export function QrConnect({ ready, reuse, label = "Conectar WhatsApp", purpose, 
           <div className="py-6 text-center">
             <CheckCircle2 className="mx-auto h-14 w-14 text-brand" />
             <p className="mt-3 text-[20px] font-bold">WhatsApp conectado!</p>
-            <p className="mt-1 text-[15px] text-muted">{purpose === "attendance" ? "As conversas novas aparecerão automaticamente no sistema. Este número só atende: não faz disparos."
+            <p className="mt-1 text-[15px] text-muted">{purpose === "personal" ? "Pronto! Quem escrever para o seu WhatsApp aparece nas suas Conversas, só para você. Continue usando o WhatsApp normalmente no celular."
+              : purpose === "attendance" ? "As conversas novas aparecerão automaticamente no sistema. Este número só atende: não faz disparos."
               : purpose === "dispatch" ? "Número de disparo pronto: marque-o na etapa “WhatsApp” da campanha. As respostas chegam em Conversas."
               : "As conversas novas aparecerão automaticamente no sistema. O número já pode ser usado nas campanhas."}</p>
             <button className="btn btn-primary mt-5" onClick={() => { setOpen(false); setConnected(false); setId(null); }}>Concluir</button>
           </div>
         ) : !id ? (
           <div>
-            <label className="label" htmlFor="qr-name">Nome desta conexão</label>
-            <input id="qr-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Comercial — Ana" />
+            {purpose === "personal" ? (
+              <p className="text-[15px] text-muted">Use o celular com o <b>seu WhatsApp corporativo</b>. As conversas desse número ficam ligadas ao seu acesso e aparecem só para você (e para o administrador da empresa).</p>
+            ) : (<>
+              <label className="label" htmlFor="qr-name">Nome desta conexão</label>
+              <input id="qr-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Comercial — Ana" />
+            </>)}
             {error && <p role="alert" className="mt-3 rounded-lg bg-danger-light px-3 py-2 text-[14.5px] font-medium text-danger">{error}</p>}
             <button className="btn btn-primary mt-5 w-full py-3" disabled={busy || !name.trim()} onClick={generate}>{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <QrCode className="h-5 w-5" />}Gerar QR Code</button>
           </div>

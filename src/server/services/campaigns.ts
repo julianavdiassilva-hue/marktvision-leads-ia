@@ -88,7 +88,7 @@ export async function saveCampaign(ctx: AuthContext, raw: DraftInput, id?: strin
     // números marcados como "somente atendimento" nunca fazem disparos
     if (i.whatsappConnectionId) {
       const reserved = await db.maybeOne<{ display_name: string }>(
-        `select display_name from whatsapp_connections where company_id = $1 and id = any($2::uuid[]) and (settings->>'campaigns')::boolean is false limit 1`,
+        `select display_name from whatsapp_connections where company_id = $1 and id = any($2::uuid[]) and ((settings->>'campaigns')::boolean is false or owner_user_id is not null) limit 1`,
         [companyId, [i.whatsappConnectionId, ...extras]]);
       if (reserved) throw invalid(`O número "${reserved.display_name}" está reservado só para atendimento e não faz disparos. Escolha outro ou libere em WhatsApp Comercial.`);
     }
@@ -328,7 +328,7 @@ export async function whatsappOptions(ctx: AuthContext) {
   const companyId = assertCompany(ctx);
   return withScope(scopeOf(ctx), (db) => db.query<{ id: string; display_name: string; phone_number: string | null; status: string; provider: string; campaigns: boolean }>(
     `select id, display_name, phone_number, status, provider, coalesce((settings->>'campaigns')::boolean, true) as campaigns
-       from whatsapp_connections where company_id = $1 order by display_name`, [companyId]));
+       from whatsapp_connections where company_id = $1 and owner_user_id is null order by display_name`, [companyId])); // WhatsApp de vendedor não dispara
 }
 
 export async function saveSelectionAsList(ctx: AuthContext, name: string, ids: string[]) {
