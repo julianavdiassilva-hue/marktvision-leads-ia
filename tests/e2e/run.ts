@@ -193,6 +193,44 @@ async function main() {
       await page.goto(`${BASE}/admin/plataforma`);
       await page.screenshot({ path: `${SHOTS}/06-plataforma.png`, fullPage: true });
     });
+    await step("um login, várias empresas: admin geral adiciona empresa e a pessoa alterna no topo sem sair", async () => {
+      await page.goto(`${BASE}/admin/usuarios`);
+      await page.getByRole("link", { name: "Ursula Odonto" }).first().click();
+      const box = page.getByTestId("empresas-do-acesso");
+      await box.waitFor();
+      await page.selectOption("select[name=companyId]", { label: "Refrigeração Pará" });
+      await page.selectOption("form select[name=role]", "seller");
+      await page.getByRole("button", { name: "Adicionar empresa" }).click();
+      await page.getByText("Empresa adicionada a este acesso").waitFor();
+      await box.getByText("Refrigeração Pará").waitFor();
+      await page.screenshot({ path: `${SHOTS}/38-usuario-varias-empresas.png`, fullPage: true });
+
+      await login(page, "ursula.odonto", "ursulanova2026");
+      await page.waitForLoadState("networkidle");
+      const sw = page.getByTestId("trocar-empresa");
+      await sw.waitFor();
+      const opts = await sw.locator("option").allInnerTexts();
+      assert(opts.length === 2 && opts.includes("Refrigeração Pará") && opts.includes("Clínica Odonto Belém") && !opts.some((o) => o.includes("Plataforma")), "seletor: " + opts);
+      assert((await navLabels(page)).includes("Equipe Comercial"), "admin da Odonto sem Equipe");
+      await sw.selectOption({ label: "Refrigeração Pará" });
+      await page.locator("aside").first().getByText("Vendedor", { exact: true }).waitFor(); // recarregou já na outra empresa
+      await page.waitForLoadState("networkidle");
+      const asSeller = await navLabels(page);
+      assert(asSeller.includes("Conversas") && !asSeller.includes("Equipe Comercial"), "perfil de vendedor na Refrigeração não aplicado: " + asSeller);
+      await page.screenshot({ path: `${SHOTS}/39-trocar-empresa.png` });
+      // a próxima entrada abre na última empresa escolhida
+      await login(page, "ursula.odonto", "ursulanova2026");
+      await page.waitForLoadState("networkidle");
+      assert(await page.getByTestId("trocar-empresa").evaluate((s) => (s as HTMLSelectElement).selectedOptions[0].text) === "Refrigeração Pará", "não lembrou a última empresa");
+
+      // retirar o acesso volta ao normal
+      await login(page, "admin", "admin-e2e-2026");
+      await page.goto(`${BASE}/admin/usuarios`);
+      await page.getByRole("link", { name: "Ursula Odonto" }).first().click();
+      page.once("dialog", (d) => d.accept());
+      await page.getByTestId("empresas-do-acesso").locator("li", { hasText: "Refrigeração Pará" }).getByRole("button", { name: "Retirar acesso" }).click();
+      await page.getByTestId("empresas-do-acesso").locator("li", { hasText: "Refrigeração Pará" }).waitFor({ state: "detached" });
+    });
     await step("desativar empresa bloqueia o login dos usuários", async () => {
       await page.goto(`${BASE}/admin/empresas`);
       await page.getByRole("link", { name: "Clínica Odonto Belém" }).click();

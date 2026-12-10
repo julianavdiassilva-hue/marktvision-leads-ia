@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Um login, várias empresas — Integração (6 novos, phase22) ✅ (217/217) · E2E (1 novo) ✅ (74/74)
+Vincular 3 empresas e trocar perfil; só admin geral vincula/retira; troca de empresa sem sair com dados isolados e recusa de empresa alheia; último login lembra a empresa; admin de uma empresa não altera login/senha de quem tem outras empresas (via `user_other_companies`, que atravessa o RLS só para contar); retirar acesso move a sessão para outra empresa e bloqueia retirar a última. E2E: admin adiciona empresa, a pessoa alterna no topo (perfil de vendedor aplicado), próxima entrada lembra a empresa, retirar acesso (screenshots 38–39).
+
 ## Rodízio de verdade — Integração (1 novo, phase12) ✅ (211/211) · E2E ✅ (73/73)
 Vendedor com 6 conversas abertas antigas: 4 leads novos ficam 2 para cada, alternando (falhava com a regra antiga).
 

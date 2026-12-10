@@ -38,7 +38,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     (i.anyOf.length === 0 || i.anyOf.some((f) => ctx.features.includes(f))) && (!i.adminOnly || isCompanyAdmin(ctx));
   const main = ctx.company ? MAIN_NAV.filter(visible) : MAIN_NAV.filter((i) => i.href === "/configuracoes");
   const platform = ctx.user.isPlatformAdmin ? PLATFORM_NAV : [];
-  const companies = ctx.user.isPlatformAdmin ? await listCompanyOptions(ctx) : [];
+  // administrador geral: todas as empresas; demais: as empresas do seu login (troca sem sair)
+  const companies = ctx.user.isPlatformAdmin ? await listCompanyOptions(ctx)
+    : ctx.memberships.filter((m) => m.companyActive).map((m) => ({ id: m.companyId, name: m.companyName, is_active: true }));
   const unread = await unreadCount(ctx).catch(() => 0);
   // Identidade visual da empresa ativa — nunca no painel do administrador geral (/admin).
   const brand = await activeBrand(ctx).catch(() => null);

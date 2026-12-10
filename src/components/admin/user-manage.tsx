@@ -6,8 +6,10 @@ import type { Role } from "@/lib/features";
 
 type Perm = { key: string; name: string; companyHas: boolean; roleDefault: boolean; override: boolean | null; effective: boolean };
 
-export function UserManage({ user, isSelf }: {
+export function UserManage({ user, isSelf, companyName = null }: {
   user: { id: string; name: string; username: string; role: Role; is_platform_admin: boolean; permissions: Perm[] }; isSelf: boolean;
+  /** login com várias empresas: perfil e permissões abaixo valem para esta empresa (a principal) */
+  companyName?: string | null;
 }) {
   return (
     <div className="space-y-6">
@@ -18,7 +20,7 @@ export function UserManage({ user, isSelf }: {
               <Field label="Nome" name="name"><input name="name" className="input" defaultValue={user.name} /></Field>
               <Field label="Login" name="username"><input name="username" className="input" defaultValue={user.username} autoCapitalize="none" /></Field>
               {!user.is_platform_admin && (
-                <Field label="Tipo de acesso" name="role" hint={isSelf ? "Você não pode alterar o seu próprio perfil." : undefined}>
+                <Field label={companyName ? `Tipo de acesso em ${companyName}` : "Tipo de acesso"} name="role" hint={isSelf ? "Você não pode alterar o seu próprio perfil." : undefined}>
                   <select name="role" className="input" defaultValue={user.role} disabled={isSelf}>
                     <option value="seller">Vendedor</option><option value="company_admin">Administrador da empresa</option>
                   </select>
@@ -36,7 +38,7 @@ export function UserManage({ user, isSelf }: {
         </Panel>
       </div>
       {!user.is_platform_admin && (
-        <Panel title="Permissões individuais" description="Ajuste o que este usuário pode acessar. Nunca ultrapassa o que a empresa contratou." padded={false}>
+        <Panel title={companyName ? `Permissões individuais em ${companyName}` : "Permissões individuais"} description={companyName ? "Ajuste o que este usuário pode acessar nesta empresa. Nas outras empresas, o administrador de cada uma ajusta em Equipe." : "Ajuste o que este usuário pode acessar. Nunca ultrapassa o que a empresa contratou."} padded={false}>
           <ul className="grid gap-x-8 px-5 sm:grid-cols-2">
             {user.permissions.map((p) => (
               <li key={p.key} className="flex items-center justify-between gap-3 border-b border-line py-3">

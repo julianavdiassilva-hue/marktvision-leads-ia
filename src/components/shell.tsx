@@ -66,7 +66,7 @@ export function Shell({ main, platform, user, company, companies, isPlatformAdmi
       <div className="lg:pl-[272px]">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-page/90 px-4 backdrop-blur sm:px-8">
           <button className="rounded-lg p-2 text-ink lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu"><Menu className="h-6 w-6" /></button>
-          {isPlatformAdmin ? <CompanySwitcher company={company} companies={companies} /> : (
+          {isPlatformAdmin || companies.length > 1 ? <CompanySwitcher company={company} companies={companies} platform={isPlatformAdmin} /> : (
             <p className="text-[15px] text-muted">Empresa: <span className="font-semibold text-ink">{brand?.name ?? company?.name}</span></p>
           )}
           {notices && <div className="ml-auto"><NotificationBell unread={unread} /></div>}
@@ -101,22 +101,22 @@ function NavGroup({ items, pathname, onNavigate }: { items: Item[]; pathname: st
   );
 }
 
-function CompanySwitcher({ company, companies }: { company: { id: string; name: string } | null; companies: { id: string; name: string; is_active: boolean }[] }) {
+function CompanySwitcher({ company, companies, platform }: { company: { id: string; name: string } | null; companies: { id: string; name: string; is_active: boolean }[]; platform: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <label htmlFor="company-switch" className="hidden text-[14px] font-medium text-muted sm:block">Ambiente:</label>
-      <select id="company-switch" className="input max-w-[320px] py-2" value={company?.id ?? ""} disabled={pending}
+      <label htmlFor="company-switch" className="hidden text-[14px] font-medium text-muted sm:block">{platform ? "Ambiente:" : "Empresa:"}</label>
+      <select id="company-switch" data-testid="trocar-empresa" className="input max-w-[320px] py-2" value={company?.id ?? ""} disabled={pending}
         onChange={(e) => {
           const id = e.target.value;
           start(async () => {
             const r = await switchCompanyAction(id || null);
             if (!r.ok) setError(r.error);
-            else window.location.assign(id ? "/dashboard" : "/admin/empresas");
+            else window.location.assign(id ? (platform ? "/dashboard" : "/") : "/admin/empresas");
           });
         }}>
-        <option value="">Plataforma (todas as empresas)</option>
+        {platform && <option value="">Plataforma (todas as empresas)</option>}
         {companies.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? "" : " (inativa)"}</option>)}
       </select>
       {pending && <Loader2 className="h-4 w-4 animate-spin text-brand" />}

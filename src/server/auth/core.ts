@@ -50,7 +50,8 @@ export async function login(usernameRaw: string, password: string, meta: { ip?: 
     if (!user.is_platform_admin) {
       const m = await db.maybeOne<{ company_id: string }>(
         `select m.company_id from company_memberships m join companies c on c.id = m.company_id
-          where m.user_id = $1 and m.is_active and c.is_active order by m.created_at limit 1`, [user.id]);
+          where m.user_id = $1 and m.is_active and c.is_active
+          order by (m.company_id = (select last_company_id from users where id = $1)) desc nulls last, m.created_at limit 1`, [user.id]);
       if (!m) return { error: "company_inactive" as const };
       companyId = m.company_id;
     }
@@ -150,5 +151,7 @@ export async function switchCompany(ctx: AuthContext, companyId: string | null) 
       throw new AppError("FORBIDDEN", "Selecione uma empresa.");
     }
     await db.exec(`update sessions set active_company_id = $2 where id = $1`, [ctx.sessionId, companyId]);
+    // próximo login abre na última empresa escolhida
+    if (companyId && !ctx.user.isPlatformAdmin) await db.exec(`update users set last_company_id = $2 where id = $1`, [ctx.user.id, companyId]);
   });
 }

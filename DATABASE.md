@@ -95,6 +95,11 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 ## 0020 — Regras de etiqueta automática
 `companies.lead_rules jsonb` — `paidTrafficPhrases: string[]` (frases da mensagem pronta dos anúncios). Gravado pelo administrador da empresa com bypass restrito à própria linha (mesmo padrão dos dados cadastrais).
 
+
+## 0021 — Um login, várias empresas
+- `users.last_company_id` (empresa escolhida por último; o próximo login abre nela).
+- Função `user_other_companies(user, company)` (`security definer`): devolve só QUANTAS outras empresas ativas o login tem, sem revelar quais. Usada para impedir que o administrador de uma empresa altere login/senha de quem também acessa outras empresas.
+- O vínculo continua em `company_memberships` (um registro por empresa, com perfil próprio em cada uma).
 ## 0019 — Editar e apagar mensagens
 `messages.edited_at`, `original_body` (primeiro texto, antes de qualquer edição), `deleted_at`, `deleted_by`. Mensagem apagada continua na tabela (auditoria); a tela mostra só "Mensagem apagada".
 

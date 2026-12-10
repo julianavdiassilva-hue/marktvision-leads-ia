@@ -264,6 +264,13 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Um login, várias empresas — ✅ (10/12/2026)
+- Quem tem 2, 3 ou mais empresas entra com UM login e troca de empresa no topo da tela ("Empresa:"), sem sair. Os dados de cada empresa continuam isolados (serviço + RLS), e o perfil (administrador/vendedor) e as permissões valem por empresa.
+- Administrador geral → Usuários → abrir a pessoa → **Empresas deste acesso**: "Adicionar empresa" (com o tipo de acesso), trocar o tipo por empresa, "Retirar acesso" (mantém o histórico; a última empresa não pode ser retirada — usar Desativar).
+- O próximo login abre na última empresa escolhida (`users.last_company_id`).
+- Segurança: só a Marktvision vincula/retira empresas e altera login/senha de quem tem várias empresas; o admin de uma empresa ajusta apenas o perfil/permissões e o acesso na empresa dele (desativar encerra só as sessões daquela empresa).
+- Login repetido ao criar usuário orienta a usar "Adicionar empresa". Migração 0021.
+
 ## Distribuição em rodízio de verdade — ✅ (10/12/2026)
 - Correção: os leads novos iam todos para a mesma vendedora (quem tinha MENOS conversas abertas recebia sempre; conversas antigas nunca encerradas dos outros desequilibravam).
 - Agora `pickSeller` entrega o próximo lead a quem está há mais tempo sem receber lead automático (`lead_assignments`, motivo `auto`); quem nunca recebeu vem primeiro. Continua respeitando os vendedores do número e o contato que já tem vendedor.

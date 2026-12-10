@@ -40,7 +40,10 @@ export async function logoutAction() {
 }
 
 export async function switchCompanyAction(companyId: string | null): Promise<ActionResult> {
-  return runAction(async (ctx) => { await switchCompany(ctx, companyId || null); });
+  return runAction(async (ctx) => {
+    await switchCompany(ctx, companyId || null);
+    if (!ctx.user.isPlatformAdmin) { const t = await readSessionToken(); if (t) await rememberCompany(t); }
+  });
 }
 
 export async function changeOwnPasswordAction(_: ActionResult | null, fd: FormData): Promise<ActionResult> {

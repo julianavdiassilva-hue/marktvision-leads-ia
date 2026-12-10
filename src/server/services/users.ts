@@ -54,7 +54,9 @@ export async function insertUser(db: Db, ctx: AuthContext, raw: NewUserInput) {
   authorizeUserManagement(ctx, companyId, input.role);
 
   const exists = await db.maybeOne(`select 1 from users where username = $1`, [username]);
-  if (exists) throw new AppError("CONFLICT", `O login "${username}" já está em uso. Escolha outro.`, { username: "Login em uso." });
+  if (exists) throw new AppError("CONFLICT", ctx.user.isPlatformAdmin
+    ? `O login "${username}" já está em uso. Para a mesma pessoa acessar outra empresa, abra o usuário em Usuários e use "Adicionar empresa".`
+    : `O login "${username}" já está em uso. Escolha outro.`, { username: "Login em uso." });
   if (companyId) await assertUserLimit(db, companyId, input.role);
 
   // id gerado aqui: com RLS, o novo usuário só fica visível após o vínculo com a empresa
@@ -104,10 +106,11 @@ export async function listUsers(ctx: AuthContext, filter: { companyId?: string; 
 /** Carrega o usuário garantindo que o solicitante pode gerenciá-lo. */
 async function loadManagedUser(db: Db, ctx: AuthContext, userId: string) {
   parse(uuid, userId);
-  const u = await db.maybeOne<{ id: string; username: string; is_platform_admin: boolean; company_id: string | null; role: Role | null }>(
-    `select u.id, u.username::text, u.is_platform_admin, m.company_id, m.role
+  const u = await db.maybeOne<{ id: string; username: string; is_platform_admin: boolean; company_id: string | null; role: Role | null; other_companies: number }>(
+    `select u.id, u.username::text, u.is_platform_admin, m.company_id, m.role,
+            user_other_companies(u.id, m.company_id) as other_companies
        from users u left join company_memberships m on m.user_id = u.id and ($2::uuid is null or m.company_id = $2)
-      where u.id = $1 limit 1`,
+      where u.id = $1 order by m.created_at limit 1`,
     [userId, ctx.user.isPlatformAdmin ? null : ctx.company?.id ?? null]);
   if (!u) throw notFound("Usuário não encontrado.");
   if (!ctx.user.isPlatformAdmin) {
@@ -115,6 +118,13 @@ async function loadManagedUser(db: Db, ctx: AuthContext, userId: string) {
     authorizeUserManagement(ctx, u.company_id);
   }
   return u;
+}
+
+/** Login usado em várias empresas: só a Marktvision (ou o próprio usuário) altera login/senha — um administrador
+ *  de uma empresa não pode tomar o acesso que a pessoa tem às outras empresas. */
+function assertNotShared(ctx: AuthContext, u: { id: string; other_companies: number }, what: string) {
+  if (ctx.user.isPlatformAdmin || u.id === ctx.user.id || u.other_companies === 0) return;
+  throw forbidden(`Este usuário também tem acesso a outras empresas. Somente a Marktvision pode alterar ${what} dele.`);
 }
 
 export const updateUserSchema = z.object({
@@ -128,6 +138,8 @@ export async function updateUser(ctx: AuthContext, userId: string, raw: z.input<
   const username = normalizeUsername(input.username);
   return withScope(scopeOf(ctx), async (db) => {
     const u = await loadManagedUser(db, ctx, userId);
+    const cur = await db.one<{ username: string; name: string }>(`select username::text, name from users where id = $1`, [userId]);
+    if ((username !== cur.username || input.name !== cur.name)) assertNotShared(ctx, u, "o nome e o login");
     const clash = await db.maybeOne(`select 1 from users where username = $1 and id <> $2`, [username, userId]);
     if (clash) throw new AppError("CONFLICT", `O login "${username}" já está em uso.`, { username: "Login em uso." });
     await db.exec(`update users set name = $2, username = $3 where id = $1`, [userId, input.name, username]);
@@ -151,7 +163,9 @@ export async function setUserActive(ctx: AuthContext, userId: string, active: bo
       if (active) await assertUserLimit(db, u.company_id!, u.role ?? "seller");
       await db.exec(`update company_memberships set is_active = $3 where user_id = $1 and company_id = $2`, [userId, u.company_id, active]);
     }
-    if (!active) await db.exec(`delete from sessions where user_id = $1`, [userId]);
+    // administrador da empresa só encerra as sessões do usuário na empresa dele (o mesmo login pode ter outras empresas)
+    if (!active) await db.exec(`delete from sessions where user_id = $1 and ($2::uuid is null or active_company_id = $2)`,
+      [userId, ctx.user.isPlatformAdmin ? null : u.company_id]);
     await audit(db, ctx, active ? "user.activate" : "user.deactivate", { type: "user", id: userId, companyId: u.company_id });
   });
 }
@@ -159,6 +173,7 @@ export async function setUserActive(ctx: AuthContext, userId: string, active: bo
 export async function resetPassword(ctx: AuthContext, userId: string, newPassword: string) {
   return withScope(scopeOf(ctx), async (db) => {
     const u = await loadManagedUser(db, ctx, userId);
+    assertNotShared(ctx, u, "a senha");
     validatePassword(newPassword, u.username);
     await db.exec(`update users set password_hash = $2 where id = $1`, [userId, await hashPassword(newPassword)]);
     if (userId !== ctx.user.id) await db.exec(`delete from sessions where user_id = $1`, [userId]);
@@ -236,4 +251,64 @@ export async function getUserDetail(ctx: AuthContext, userId: string) {
         from users u left join company_memberships m on m.user_id = u.id and m.company_id = $2
         left join companies c on c.id = m.company_id where u.id = $1`, [userId, user.company_id]));
   return { ...user, ...info, role: (user.is_platform_admin ? "platform_admin" : user.role ?? "seller") as Role, permissions };
+}
+
+// ---------------------------------------------------------------------
+// Um login, várias empresas (somente administrador geral)
+// ---------------------------------------------------------------------
+export type UserCompanyRow = { company_id: string; company_name: string; role: "company_admin" | "seller"; is_active: boolean; company_active: boolean };
+
+export async function listUserCompanies(ctx: AuthContext, userId: string) {
+  if (!ctx.user.isPlatformAdmin) throw forbidden();
+  parse(uuid, userId);
+  return withScope(scopeOf(ctx), (db) => db.query<UserCompanyRow>(
+    `select m.company_id, c.name as company_name, m.role, m.is_active, c.is_active as company_active
+       from company_memberships m join companies c on c.id = m.company_id
+      where m.user_id = $1 order by m.is_active desc, c.name`, [userId]));
+}
+
+const linkSchema = z.object({
+  companyId: uuid,
+  role: z.enum(["company_admin", "seller"], { error: "Selecione o tipo de acesso." }),
+});
+
+/** Dá (ou reativa) o acesso do mesmo login a outra empresa, com o perfil escolhido. Também usado para trocar o perfil. */
+export async function linkUserCompany(ctx: AuthContext, userId: string, raw: z.input<typeof linkSchema>) {
+  if (!ctx.user.isPlatformAdmin) throw forbidden("Somente a Marktvision pode dar acesso a outras empresas.");
+  const input = parse(linkSchema, { companyId: raw.companyId || undefined, role: raw.role || undefined });
+  return withScope(scopeOf(ctx), async (db) => {
+    const u = await db.maybeOne<{ is_platform_admin: boolean }>(`select is_platform_admin from users where id = $1`, [parse(uuid, userId)]);
+    if (!u) throw notFound("Usuário não encontrado.");
+    if (u.is_platform_admin) throw invalid("O administrador geral já acessa todas as empresas.");
+    if (!(await db.maybeOne(`select 1 from companies where id = $1`, [input.companyId]))) throw notFound("Empresa não encontrada.");
+    const m = await db.maybeOne<{ role: Role; is_active: boolean }>(
+      `select role, is_active from company_memberships where user_id = $1 and company_id = $2`, [userId, input.companyId]);
+    if (!m || !m.is_active) await assertUserLimit(db, input.companyId, input.role);
+    else if (m.role !== "seller" && input.role === "seller") await assertUserLimit(db, input.companyId, "seller");
+    await db.exec(
+      `insert into company_memberships (company_id, user_id, role) values ($1, $2, $3)
+       on conflict (company_id, user_id) do update set role = excluded.role, is_active = true`,
+      [input.companyId, userId, input.role]);
+    await audit(db, ctx, "user.company_link", { type: "user", id: userId, companyId: input.companyId }, { role: input.role });
+    return { added: !m || !m.is_active };
+  });
+}
+
+/** Retira o acesso do login a uma empresa (o histórico de conversas e vendas dele continua na empresa). */
+export async function unlinkUserCompany(ctx: AuthContext, userId: string, companyId: string) {
+  if (!ctx.user.isPlatformAdmin) throw forbidden("Somente a Marktvision pode retirar o acesso a uma empresa.");
+  parse(uuid, userId); parse(uuid, companyId);
+  return withScope(scopeOf(ctx), async (db) => {
+    const { others } = await db.one<{ others: number }>(
+      `select count(*)::int as others from company_memberships where user_id = $1 and is_active and company_id <> $2`, [userId, companyId]);
+    if (others === 0) throw invalid("Esta é a única empresa deste usuário. Para bloquear o acesso, use \"Desativar\".");
+    const r = await db.query(`update company_memberships set is_active = false where user_id = $1 and company_id = $2 and is_active returning 1`, [userId, companyId]);
+    if (!r.length) throw notFound("Este usuário não tem acesso a essa empresa.");
+    // quem estava nessa empresa passa para outra empresa dele (sem derrubar o login)
+    await db.exec(
+      `update sessions set active_company_id = (select m.company_id from company_memberships m join companies c on c.id = m.company_id
+                                                  where m.user_id = $1 and m.is_active and c.is_active order by m.created_at limit 1)
+        where user_id = $1 and active_company_id = $2`, [userId, companyId]);
+    await audit(db, ctx, "user.company_unlink", { type: "user", id: userId, companyId });
+  });
 }
