@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Conversa respondida sai como lida — ✅ (12/12/2026)
+- Antes, a bolinha verde de não lidas só sumia quando o vendedor responsável abria a conversa; responder (pela tela ou pelo celular) não limpava. Agora qualquer resposta enviada de verdade — pela Central, pelo celular ou pela IA — zera as não lidas (gatilho no banco, vale para todos os caminhos). Disparos, avisos automáticos e envios que falharam não contam.
+- Conversas antigas já respondidas foram corrigidas na atualização. Migração 0023.
+
 ## WhatsApp do vendedor — ✅ (10/12/2026)
 - Menu **Meu WhatsApp** (todo usuário com Conversas): o próprio vendedor conecta o WhatsApp corporativo dele por QR Code; reconecta e desconecta ali. Um número próprio por pessoa (gerar de novo reaproveita).
 - Tudo que chega nesse número vai **sempre para o dono** (motivo `personal`, fora do rodízio), mesmo que o cliente já seja de outro vendedor — o contato continua com o vendedor que já o tinha; se não tinha, passa a ser do dono do número.
