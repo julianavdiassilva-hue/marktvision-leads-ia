@@ -56,7 +56,7 @@ describe("Importação das conversas que já estavam no WhatsApp", () => {
       `select ct.name, u.name as seller, cv.unread_count as unread, ow.name as owner from conversations cv join contacts ct on ct.id = cv.contact_id
          left join users u on u.id = cv.assigned_user_id left join users ow on ow.id = ct.owner_user_id where cv.company_id = $1 order by ct.name`, [companyId]));
     expect(rows).toEqual([
-      { name: "Clínica Sol", seller: "Vend Hist", unread: 1, owner: "Vend Hist" },   // última mensagem do cliente
+      { name: "Clínica Sol", seller: "Vend Hist", unread: 0, owner: "Vend Hist" },   // última mensagem do cliente (já aberta pelo administrador no teste anterior: lida)
       { name: "Oficina Sul", seller: null, unread: 0, owner: null },               // já respondida
       { name: "Padaria Lua", seller: "Vend Hist", unread: 1, owner: "Vend Hist" },
     ]);

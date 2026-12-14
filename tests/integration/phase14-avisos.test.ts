@@ -68,14 +68,13 @@ describe("Avisos de leads e painel do administrador", () => {
     expect((await noticesSince(gestor, t.last)).items).toEqual([]);
   });
 
-  it("administrador filtra conversas por vendedor sem apagar as não lidas dele", async () => {
+  it("administrador filtra conversas por vendedor; abrir a conversa (admin ou vendedor) marca como lida", async () => {
     const mineB = await listConversations(gestor, { filter: "all", sellerId: v2.user.id });
     expect(mineB.every((c) => c.assigned_name === "Beto Avisos")).toBe(true);
     const conv = mineB[0];
     expect(conv.unread_count).toBeGreaterThan(0);
-    await getConversation(gestor, conv.id);
-    expect((await listConversations(gestor, { filter: "all", sellerId: v2.user.id })).find((c) => c.id === conv.id)!.unread_count).toBe(conv.unread_count);
-    await getConversation(v2, conv.id); // o vendedor responsável abre: zera
+    await getConversation(gestor, conv.id); // administrador abriu: lida para todos
+    expect((await listConversations(gestor, { filter: "all", sellerId: v2.user.id })).find((c) => c.id === conv.id)!.unread_count).toBe(0);
     expect((await listConversations(v2)).find((c) => c.id === conv.id)!.unread_count).toBe(0);
   });
 

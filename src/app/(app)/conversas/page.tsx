@@ -15,9 +15,10 @@ export default async function ConversationsPage({ searchParams }: { searchParams
   const sp = await searchParams;
   const allowed: ConvFilter[] = ctx.role === "seller" ? ["mine", "unread", "closed"] : ["mine", "all", "dispatch", "unassigned", "unread", "closed"];
   const filter = (allowed.includes(sp.f as ConvFilter) ? sp.f : ctx.role === "seller" ? "mine" : "all") as ConvFilter;
+  // abre (e marca como lida) ANTES de montar a lista: senão a lista sai com a bolinha de não lida da conversa aberta
+  const detail = sp.c ? await getConversation(ctx, sp.c).catch(() => null) : null;
   const [list, team, tags, quickReplies] = await Promise.all([listConversations(ctx, { filter, q: sp.q, sellerId: sp.v, repliedOnly: sp.r === "1" }), teamOptions(ctx), listTags(ctx), listQuickReplies(ctx)]);
   const pend = await pendingDistribution(ctx);
-  const detail = sp.c ? await getConversation(ctx, sp.c).catch(() => null) : null;
   return (
     <>
       <AutoRefresh seconds={5} />

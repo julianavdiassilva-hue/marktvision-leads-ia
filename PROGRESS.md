@@ -264,6 +264,10 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Abrir a conversa marca como lida (qualquer pessoa) — ✅ (14/12/2026)
+- Abrir a conversa zera as não lidas também quando quem abre é o administrador (antes só o vendedor responsável).
+- A tela de Conversas marca como lida ANTES de montar a lista: a bolinha some já na mesma tela (antes ficava até a próxima atualização).
+
 ## Conversa respondida sai como lida — ✅ (12/12/2026)
 - Antes, a bolinha verde de não lidas só sumia quando o vendedor responsável abria a conversa; responder (pela tela ou pelo celular) não limpava. Agora qualquer resposta enviada de verdade — pela Central, pelo celular ou pela IA — zera as não lidas (gatilho no banco, vale para todos os caminhos). Disparos, avisos automáticos e envios que falharam não contam.
 - Conversas antigas já respondidas foram corrigidas na atualização. Migração 0023.

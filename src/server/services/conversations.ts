@@ -108,10 +108,8 @@ export async function getConversation(ctx: AuthContext, id: string) {
   return withScope(scopeOf(ctx), async (db) => {
     const base = await loadConv(db, ctx, id);
     const group = await contactGroup(db, ctx, id, base.contact_id);
-    // abrir a conversa marca como lida
-    // só o responsável (ou qualquer um, se a conversa está sem responsável) marca como lida:
-    // o administrador pode acompanhar as conversas dos vendedores sem apagar as "não lidas" deles
-    await db.exec(`update conversations set unread_count = 0 where id = any($1::uuid[]) and unread_count > 0 and (assigned_user_id is null or assigned_user_id = $2)`, [group, ctx.user.id]);
+    // abrir a conversa marca como lida — por quem abrir (vendedor responsável ou administrador)
+    await db.exec(`update conversations set unread_count = 0 where id = any($1::uuid[]) and unread_count > 0`, [group]);
     const conv = await db.one<ConversationRow & { origin_campaign_id: string | null; campaign_name: string | null; campaign_number: number | null;
       next_follow_up_at: string | null; last_inbound_at: string | null; whatsapp_connection_id: string | null; notes: string | null; email: string | null;
       city: string | null; commercial_status: string; consent_status: string; window_open: boolean }>(
