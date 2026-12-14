@@ -4,14 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, LogOut, Megaphone, Menu,
+  Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Menu,
   MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Smartphone, Tags, UserCog, UserRound, Users, X, Loader2,
 } from "lucide-react";
 import { BrandLogo, isPlatformPanel, type BrandView } from "./brand";
 import { LeadNotifier, NotificationBell } from "./lead-notifier";
 import { logoutAction, switchCompanyAction } from "@/app/actions/auth";
 
-const ICONS = { Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, Megaphone, MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Smartphone, Tags, UserCog, UserRound, Users };
+const ICONS = { Activity, BarChart3, BookOpen, Bot, Building2, KanbanSquare, LayoutDashboard, LifeBuoy, Megaphone, MessageCircle, MessagesSquare, Palette, Settings, ShieldCheck, Smartphone, Tags, UserCog, UserRound, Users };
 type Item = { href: string; label: string; icon: string; phase?: number; badge?: number };
 
 export function Shell({ main, platform, user, company, companies, isPlatformAdmin, brand = null, notices = null, children }: {

@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Menu gerado a partir das permissões efetivas calculadas no servidor
   const visible = (i: NavItem) =>
     (i.anyOf.length === 0 || i.anyOf.some((f) => ctx.features.includes(f))) && (!i.adminOnly || isCompanyAdmin(ctx));
-  const main = ctx.company ? MAIN_NAV.filter(visible) : MAIN_NAV.filter((i) => i.href === "/configuracoes");
+  const main = ctx.company ? MAIN_NAV.filter(visible) : MAIN_NAV.filter((i) => i.href === "/ajuda" || i.href === "/configuracoes");
   const platform = ctx.user.isPlatformAdmin ? PLATFORM_NAV : [];
   // administrador geral: todas as empresas; demais: as empresas do seu login (troca sem sair)
   const companies = ctx.user.isPlatformAdmin ? await listCompanyOptions(ctx)

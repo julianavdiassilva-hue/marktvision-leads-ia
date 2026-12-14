@@ -264,6 +264,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Aba Ajuda (passo a passo de cada ferramenta) — ✅ (14/12/2026)
+- Novo item **Ajuda** no menu (todos os usuários, inclusive o administrador geral sem empresa selecionada).
+- Um passo a passo por ferramenta (Primeiros passos, Dashboard, Contatos, Listas, Importar planilha, Pesquisar empresas, Campanhas, Conversas, Meu WhatsApp, CRM, Etiquetas, Chatbot IA, Contexto da empresa, WhatsApp Comercial, Equipe Comercial, Relatórios, Identidade visual), com dicas e botão "Abrir" que leva à ferramenta.
+- Cada pessoa vê somente a ajuda das ferramentas liberadas para ela (mesma regra do menu: plano da empresa + perfil). Busca por palavra (sem acento/maiúsculas).
+- Conteúdo em `src/lib/help.ts` (sem banco de dados, sem migração).
+
 ## Abrir a conversa marca como lida (qualquer pessoa) — ✅ (14/12/2026)
 - Abrir a conversa zera as não lidas também quando quem abre é o administrador (antes só o vendedor responsável).
 - A tela de Conversas marca como lida ANTES de montar a lista: a bolinha some já na mesma tela (antes ficava até a próxima atualização).

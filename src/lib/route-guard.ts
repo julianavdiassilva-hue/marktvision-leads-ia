@@ -10,7 +10,7 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: "/contatos/listas", anyOf: ["contact_lists"], needsCompany: true },
   { prefix: "/contatos/importar", anyOf: ["spreadsheet_import"], needsCompany: true },
   { prefix: "/contatos/google", anyOf: ["google_search"], needsCompany: true },
-  ...MAIN_NAV.filter((i) => i.href !== "/configuracoes").map((i) => ({ prefix: i.href, anyOf: i.anyOf, adminOnly: i.adminOnly, needsCompany: true })),
+  ...MAIN_NAV.filter((i) => i.href !== "/configuracoes" && i.href !== "/ajuda").map((i) => ({ prefix: i.href, anyOf: i.anyOf, adminOnly: i.adminOnly, needsCompany: true })),
 ];
 
 export function ruleFor(pathname: string) {

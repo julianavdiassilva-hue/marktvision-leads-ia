@@ -92,6 +92,8 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
 - `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
 
+> Aba Ajuda (14/12/2026): sem alteração no banco — conteúdo estático em `src/lib/help.ts`.
+
 ## 0023 — Respondeu = lida
 - Gatilho `messages_clear_unread` (função `clear_unread_on_reply`): quando uma mensagem da empresa (`sender_type` user/ai, fora do histórico importado) passa a enviada/entregue/lida, zera `conversations.unread_count` da conversa e das outras conversas abertas do mesmo cliente com o mesmo responsável. Disparos (`campaign`), mensagens automáticas (`system`) e envios com falha não contam.
 - Correção dos dados: conversas cuja última mensagem já era da empresa ficaram com 0 não lidas.

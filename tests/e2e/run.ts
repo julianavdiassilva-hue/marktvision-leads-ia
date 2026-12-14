@@ -544,6 +544,20 @@ async function main() {
       await page.getByText(/vai sempre para você/).waitFor();
       await page.screenshot({ path: `${SHOTS}/40-meu-whatsapp.png`, fullPage: true });
     });
+    await step("aba Ajuda: passo a passo só das ferramentas liberadas, com busca", async () => {
+      assert((await navLabels(page)).includes("Ajuda"), "menu do vendedor sem Ajuda");
+      await page.getByRole("link", { name: "Ajuda" }).click();
+      await page.waitForURL(/\/ajuda$/);
+      const help = page.getByTestId("ajuda");
+      await help.getByTestId("ajuda-conversas").waitFor();
+      assert(await help.getByTestId("ajuda-equipe").count() === 0 && await help.getByTestId("ajuda-chatbot").count() === 0, "vendedor vê ajuda de área administrativa");
+      await page.getByPlaceholder(/O que você quer fazer/).fill("qr code");
+      await help.getByTestId("ajuda-meu-whatsapp").getByText("Conectar meu WhatsApp", { exact: false }).first().waitFor();
+      assert(await help.getByTestId("ajuda-conversas").count() === 0, "busca não filtrou");
+      await page.screenshot({ path: `${SHOTS}/41-ajuda.png`, fullPage: true });
+      await help.getByRole("link", { name: "Abrir Meu WhatsApp" }).click();
+      await page.waitForURL(/\/meu-whatsapp$/);
+    });
 
     console.log("Fase 06 — central de conversas");
     await step("mensagem recebida pelo WhatsApp (webhook autenticado) aparece na central com não lidas", async () => {
