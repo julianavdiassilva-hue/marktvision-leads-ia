@@ -118,6 +118,8 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Disco cheio — `bash -n servidor.sh` ✅; poda de backups manuais conferida em pasta de teste (6 backups → ficam os 4 mais novos; sessão sem banco removida).
+
 ## Recuperar conversas — Integração (3 novos, phase26) ✅ (231/231) · E2E ✅ (76/76)
 Simulador do servidor Evolution com /chat/findMessages e filtro de data (gte/lte, como na v2.3.8): mensagens do período viram histórico com horário original, sem IA, sem resposta → vendedor com não lidas, respondida fica como está, fora do período não entra, segunda execução não duplica; queda 401 arquiva com motivo "disconnect" e a volta do mesmo número restaura e agenda `whatsapp.recover` desde a última sincronização; botão: vendedor não usa, período 1–14, restaura arquivadas antigas (sem motivo) com mensagens no período, arquivada à mão continua fora, número desconectado recusa.
 

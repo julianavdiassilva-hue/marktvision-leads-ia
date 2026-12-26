@@ -264,6 +264,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Disco cheio no servidor — ✅ (26/12/2026)
+- `servidor.sh limpar`: libera espaço sem tocar nos dados (cache/imagens antigas do Docker, backups manuais antigos — ficam os 4 mais recentes —, registros do sistema, pacotes baixados).
+- `atualizar` e `backup`: com menos de 2 GB livres limpam antes; com menos de 1 GB param com mensagem clara; backup que falha não deixa arquivo pela metade; depois de atualizar, as sobras da montagem anterior são removidas (antes acumulavam a cada atualização).
+- `status` e `diagnostico` mostram o disco e avisam quando há menos de 3 GB livres (sem espaço o banco para e o WhatsApp deixa de receber).
+
 ## Recuperar conversas do período fora do ar — ✅ (26/12/2026)
 - Botão **Recuperar conversas** (WhatsApp Comercial, números por QR Code conectados; administrador): escolhe o período (1 a 14 dias) e busca no servidor do WhatsApp (Evolution, que guarda as mensagens recebidas) o que não chegou à plataforma. As mensagens entram com o horário original, sem resposta automática da IA; conversas sem resposta vão para os vendedores; conversas do número que saíram da Central por queda e tiveram mensagens no período voltam.
 - Automático: quando o MESMO número reconecta, as conversas que saíram da Central pela queda voltam como estavam (aberta/encerrada) e a recuperação do período sem sincronização é agendada na fila (`whatsapp.recover`).

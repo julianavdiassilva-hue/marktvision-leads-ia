@@ -6,6 +6,7 @@
 #   iniciar | parar | reiniciar | status | logs
 #   diagnostico  situação dos números de WhatsApp, vendedores e últimos avisos recebidos (somente leitura)
 #   backup      backup imediato (banco + sessões do WhatsApp) em ./backups/manual
+#   limpar      libera espaço em disco (sobras de atualizações, backups manuais antigos, registros do sistema)
 #   restaurar   volta os dados de um backup (faz backup do estado atual antes)
 #   atualizar   baixa a versão mais nova do GitHub (backup antes; dados preservados)
 #   admin       cria ou redefine a senha do administrador geral
@@ -167,11 +168,44 @@ criar_admin() {
   verde "Guarde o login '$u' e a senha em local seguro."
 }
 
+espaco_livre_mb() { df -Pm "$RAIZ" | awk 'NR==2{print $4}'; }
+
+# Mantém só os backups manuais mais recentes (os automáticos têm a própria retenção de BACKUP_KEEP_DAYS dias).
+podar_backups_manuais() {
+  local pasta="$RAIZ/backups/manual" manter="${1:-4}"
+  [ -d "$pasta" ] || return 0
+  find "$pasta" -maxdepth 1 -type f -name 'banco_*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +"$((manter+1))" | cut -d' ' -f2- | while read -r f; do
+    rm -f "$f" "${f%/banco_*}/sessoes_whatsapp_$(basename "$f" .dump | sed 's/^banco_//').tar.gz"
+  done
+  # sessões sem o banco correspondente (sobras de backup interrompido)
+  find "$pasta" -maxdepth 1 -type f -name 'sessoes_whatsapp_*.tar.gz' | while read -r t; do
+    local ts; ts="$(basename "$t" .tar.gz | sed 's/^sessoes_whatsapp_//')"; [ -f "$pasta/banco_$ts.dump" ] || rm -f "$t"
+  done
+}
+
+# Libera espaço sem tocar nos dados: cache de montagem e imagens antigas do Docker, backups manuais antigos,
+# registros do sistema e pacotes baixados. Banco, sessões do WhatsApp e backups automáticos são preservados.
+liberar_espaco() {
+  titulo "Liberando espaço em disco"
+  local antes; antes="$(espaco_livre_mb)"
+  docker builder prune -af >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
+  podar_backups_manuais 4
+  journalctl --vacuum-size=100M >/dev/null 2>&1 || true
+  apt-get clean >/dev/null 2>&1 || true
+  verde "Espaço livre: ${antes} MB -> $(espaco_livre_mb) MB"
+}
+
 backup_agora() {
   local ts; ts="$(date +%Y-%m-%d_%H%M)"; mkdir -p "$RAIZ/backups/manual"
+  [ "$(espaco_livre_mb)" -ge 2048 ] || liberar_espaco
+  [ "$(espaco_livre_mb)" -ge 1024 ] || erro "Disco quase cheio ($(espaco_livre_mb) MB livres). Veja o que ocupa espaço: du -xh / --max-depth=2 | sort -h | tail -20"
   verde "Gerando backup ($1)..."
-  compose exec -T backup sh -c "pg_dump -h postgres -U mv_owner -d marktvision -Fc -f /backups/manual/banco_$ts.dump && tar -czf /backups/manual/sessoes_whatsapp_$ts.tar.gz -C /sessions ." \
-    || erro "Falha ao gerar o backup."
+  if ! compose exec -T backup sh -c "pg_dump -h postgres -U mv_owner -d marktvision -Fc -f /backups/manual/banco_$ts.dump && tar -czf /backups/manual/sessoes_whatsapp_$ts.tar.gz -C /sessions ."; then
+    rm -f "$RAIZ/backups/manual/banco_$ts.dump" "$RAIZ/backups/manual/sessoes_whatsapp_$ts.tar.gz" # não deixa backup pela metade
+    erro "Falha ao gerar o backup."
+  fi
+  podar_backups_manuais 4
   verde "Backup: backups/manual/banco_$ts.dump e sessoes_whatsapp_$ts.tar.gz"
 }
 
@@ -211,6 +245,8 @@ atualizar() {
   git merge -q --ff-only origin/main || erro "Não foi possível aplicar a atualização. Nada foi alterado."
   titulo "Aplicando (dados preservados; migrações do banco são automáticas)"
   compose build; compose up -d; aguardar_app
+  # sobras da montagem anterior (imagens antigas e cache) ocupam vários GB a cada atualização
+  docker image prune -f >/dev/null 2>&1 || true; docker builder prune -f >/dev/null 2>&1 || true
   verde "Atualizado para: $(git log -1 --format='%h %s')"
 }
 
@@ -251,6 +287,7 @@ status() {
   [ -f "$RAIZ/backups/ultimo_backup.txt" ] && verde "Último backup automático: $(cat "$RAIZ/backups/ultimo_backup.txt")" || aviso "Nenhum backup automático ainda."
   [ -f "$RAIZ/backups/ultimo_erro_backup.txt" ] && aviso "Última falha de backup: $(cat "$RAIZ/backups/ultimo_erro_backup.txt")"
   titulo "Disco"; df -h "$RAIZ" | tail -1
+  [ "$(espaco_livre_mb)" -ge 3072 ] || aviso "Pouco espaço livre. Sem espaço o banco para e o WhatsApp deixa de receber mensagens. Rode: ./servidor.sh limpar"
   conferir_dns; mostrar_endereco
 }
 
@@ -267,6 +304,8 @@ diagnostico() {
   $q "select co.name as empresa, count(*) filter (where cm.role='seller' and cm.is_active and u.is_active) as vendedores_ativos,
              (select count(*) from conversations c where c.company_id = co.id and c.archived_at is null and c.assigned_user_id is null and c.status <> 'closed') as sem_responsavel
         from companies co left join company_memberships cm on cm.company_id = co.id left join users u on u.id = cm.user_id group by co.id order by co.name"
+  titulo "Disco"; df -h "$RAIZ" | tail -1
+  [ "$(espaco_livre_mb)" -ge 3072 ] || aviso "Pouco espaço livre: rode ./servidor.sh limpar"
   titulo "Versão instalada"
   git log -1 --format='  %h  %cd  %s' --date=format:'%d/%m %H:%M' 2>/dev/null || true
   titulo "Clientes que aparecem mais de uma vez na Central (últimos 3 dias)"
@@ -319,6 +358,7 @@ case "$ACAO" in
   diagnostico) diagnostico ;;
   logs) compose logs --tail 200 -f "${1:-app}" ;;
   backup) exige_root; backup_agora "manual" ;;
+  limpar) exige_root; liberar_espaco; titulo "Disco"; df -h "$RAIZ" | tail -1 ;;
   restaurar) restaurar ;;
   atualizar) atualizar ;;
   admin) exige_root; criar_admin ;;
