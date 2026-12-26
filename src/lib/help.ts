@@ -227,7 +227,10 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Escolha quais vendedores atendem por aquele número.",
       "Para usar o número nas campanhas, marque “Usar este número nos disparos”.",
     ],
-    tips: ["Se aparecer “desconectado”, gere um novo QR Code. Não remova o aparelho conectado pelo celular."],
+    tips: [
+      "Se aparecer “desconectado”, gere um novo QR Code. Não remova o aparelho conectado pelo celular.",
+      "Se o sistema ficou fora do ar, escolha o período em “Recuperar conversas” no número conectado: as mensagens que o WhatsApp recebeu nesse tempo voltam para a Central. Ao reconectar o mesmo número, isso também é feito automaticamente.",
+    ],
   },
   {
     id: "equipe",

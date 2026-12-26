@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, CircleHelp, Loader2, Stethoscope, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { archiveConversationsAction, diagnosticsAction, disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
+import { archiveConversationsAction, diagnosticsAction, recoverConversationsAction, disconnectAction, manualConnectAction, setCampaignUseAction, setMembersAction, setRateAction, syncTemplatesAction, testConnectionAction } from "@/app/actions/whatsapp";
 import { fmtDateTime, fmtInt } from "@/lib/format";
 import type { ConnectionRow, DiagnosticItem } from "@/server/services/whatsapp";
 import { QrConnect } from "./qr-connect";
@@ -27,6 +27,7 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sel, setSel] = useState(new Set(memberIds));
   const [rate, setRate] = useState(String(c.settings?.per_minute ?? 20));
+  const [days, setDays] = useState("3");
   const run = (fn: () => Promise<ActionResult>, confirm?: string) => {
     if (confirm && !window.confirm(confirm)) return;
     setMsg(null);
@@ -61,6 +62,16 @@ function ConnectionCard({ c, team, memberIds, canManage }: { c: ConnectionRow; t
           {canManage && c.status === "disconnected" && <button className="btn btn-danger btn-sm" disabled={pending} onClick={() => run(() => disconnectAction(c.id, true), "Excluir esta conexão? As conversas deste número saem da Central (o histórico continua salvo no contato e nos relatórios).")}>Excluir</button>}
         </div>
       </div>
+      {canManage && c.provider === "evolution" && c.status === "connected" && (
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 rounded-lg bg-brand-50 px-3 py-2.5" data-testid="recuperar-conversas">
+          <span className="text-[14px] text-ink">Sistema ficou fora do ar? Traga as mensagens que o WhatsApp recebeu nesse período:</span>
+          <label className="sr-only" htmlFor={`dias-${c.id}`}>Período</label>
+          <select id={`dias-${c.id}`} className="input w-auto py-1.5 text-[14px]" value={days} onChange={(e) => setDays(e.target.value)} disabled={pending}>
+            {[1, 2, 3, 7, 14].map((d) => <option key={d} value={d}>{d === 1 ? "Último dia" : `Últimos ${d} dias`}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" disabled={pending} onClick={() => run(() => recoverConversationsAction(c.id, Number(days)))}>Recuperar conversas</button>
+        </div>
+      )}
       {c.owner_user_id && c.status !== "connected" && <p className="mt-3 text-[14px] text-muted">Quem reconecta é o próprio vendedor, em “Meu WhatsApp”, com o celular dele.</p>}
       {c.provider === "evolution" && c.status !== "connected" && canManage && !c.owner_user_id && (
         <div className="mt-3 flex items-center gap-3"><QrConnect ready reuse={{ id: c.id, name: c.display_name }} label="Gerar novo QR Code" /><span className="text-[14px] text-muted">O histórico de conversas é mantido.</span></div>

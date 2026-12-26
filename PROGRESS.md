@@ -264,6 +264,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Recuperar conversas do período fora do ar — ✅ (26/12/2026)
+- Botão **Recuperar conversas** (WhatsApp Comercial, números por QR Code conectados; administrador): escolhe o período (1 a 14 dias) e busca no servidor do WhatsApp (Evolution, que guarda as mensagens recebidas) o que não chegou à plataforma. As mensagens entram com o horário original, sem resposta automática da IA; conversas sem resposta vão para os vendedores; conversas do número que saíram da Central por queda e tiveram mensagens no período voltam.
+- Automático: quando o MESMO número reconecta, as conversas que saíram da Central pela queda voltam como estavam (aberta/encerrada) e a recuperação do período sem sincronização é agendada na fila (`whatsapp.recover`).
+- Limite honesto: mensagens que nunca chegaram ao servidor do WhatsApp (número desconectado no celular / sessão encerrada) só existem no celular — a tela informa isso.
+- Migração 0024 (motivo do arquivamento + estado anterior).
+
 ## Aba Ajuda (passo a passo de cada ferramenta) — ✅ (14/12/2026)
 - Novo item **Ajuda** no menu (todos os usuários, inclusive o administrador geral sem empresa selecionada).
 - Um passo a passo por ferramenta (Primeiros passos, Dashboard, Contatos, Listas, Importar planilha, Pesquisar empresas, Campanhas, Conversas, Meu WhatsApp, CRM, Etiquetas, Chatbot IA, Contexto da empresa, WhatsApp Comercial, Equipe Comercial, Relatórios, Identidade visual), com dicas e botão "Abrir" que leva à ferramenta.

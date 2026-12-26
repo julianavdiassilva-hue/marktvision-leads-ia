@@ -184,10 +184,18 @@ export async function sendAndRecord(db: Db, a: SendArgs) {
 
 /**
  * Arquiva as conversas de um número (saem da Central; o histórico fica no contato e nos relatórios).
- * Usado quando outro número é conectado no lugar, ao excluir o número e pelo botão do administrador.
- * Se o cliente mandar nova mensagem para o número, a conversa volta.
+ * Usado quando outro número é conectado no lugar, ao excluir/desconectar o número e pelo botão do administrador.
+ * Se o cliente mandar nova mensagem para o número, a conversa volta. Guarda o motivo e o estado anterior:
+ * arquivadas por queda ('disconnect') voltam quando o mesmo número reconecta (`restoreDisconnectedConversations`).
  */
-export async function archiveConnectionConversations(db: Db, connectionId: string) {
-  return db.exec(`update conversations set archived_at = now(), status = 'closed', unread_count = 0
-                   where whatsapp_connection_id = $1 and archived_at is null`, [connectionId]);
+export type ArchiveReason = "disconnect" | "manual" | "replaced" | "removed";
+export async function archiveConnectionConversations(db: Db, connectionId: string, reason: ArchiveReason) {
+  return db.exec(`update conversations set archived_at = now(), archive_reason = $2, pre_archive_status = status, status = 'closed', unread_count = 0
+                   where whatsapp_connection_id = $1 and archived_at is null`, [connectionId, reason]);
+}
+
+/** O mesmo número voltou a conectar: conversas que saíram da Central pela queda voltam como estavam. */
+export async function restoreDisconnectedConversations(db: Db, connectionId: string) {
+  return db.exec(`update conversations set archived_at = null, archive_reason = null, status = coalesce(pre_archive_status, status), pre_archive_status = null
+                   where whatsapp_connection_id = $1 and archived_at is not null and archive_reason = 'disconnect'`, [connectionId]);
 }

@@ -127,7 +127,7 @@ export async function handleMessages(db: Db, conn: Conn, value: Record<string, u
     const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: "inbound", senderType: "contact", m, channel: "api", status: "received" });
     if (!ins.inserted) continue; // repetido
     await db.exec(`update conversations set last_inbound_at = $2, last_message_at = $2, last_message_preview = left($3, 160),
-                     unread_count = unread_count + 1, status = 'open', archived_at = null where id = $1`, [convId, ins.at.toISOString(), ins.body ?? "[mídia]"]);
+                     unread_count = unread_count + 1, status = 'open', archived_at = null, archive_reason = null, pre_archive_status = null where id = $1`, [convId, ins.at.toISOString(), ins.body ?? "[mídia]"]);
     // vínculo com a campanha que gerou a resposta
     const cc = await db.maybeOne<{ id: string; campaign_id: string }>(
       `select cc.id, cc.campaign_id from campaign_contacts cc join campaigns c on c.id = cc.campaign_id
@@ -202,7 +202,8 @@ export async function handleEchoes(db: Db, conn: Conn, value: Record<string, unk
 }
 
 /** Histórico de até 6 meses compartilhado pelo cliente na coexistência. */
-export async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>, opts: { distributeUnanswered?: boolean } = {}) {
+export async function handleHistory(db: Db, conn: Conn, value: Record<string, unknown>, opts: { distributeUnanswered?: boolean; recovery?: boolean } = {}) {
+  let imported = 0;
   const bizDigits = (conn.phone_number ?? "").replace(/\D/g, "");
   for (const h of (value.history ?? []) as { metadata?: { progress?: number }; threads?: { id?: string; context?: { wa_id?: string; user_id?: string; username?: string }; messages?: WaMessage[] }[]; errors?: { code?: number }[] }[]) {
     if (h.errors?.some((e) => e.code === 2593109)) {
@@ -211,20 +212,34 @@ export async function handleHistory(db: Db, conn: Conn, value: Record<string, un
     for (const t of h.threads ?? []) {
       const contact = await resolveContact(db, conn.company_id, { phone: t.context?.wa_id ?? t.id, userId: t.context?.user_id, name: t.context?.username });
       const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id);
-      let last: Date | null = null; let lastBody: string | null = null;
+      let last: Date | null = null; let lastBody: string | null = null; let newInbound = 0;
       for (const m of t.messages ?? []) {
         const outbound = !m.from_user_id && !!m.from && m.from.replace(/\D/g, "") === bizDigits || (!!m.to && !m.from_user_id);
         const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: outbound ? "outbound" : "inbound",
           senderType: outbound ? "user" : "contact", m, channel: "history", status: outbound ? "sent" : "received" });
+        if (ins.inserted) { imported++; if (!outbound) newInbound++; }
         if (ins.inserted && (!last || ins.at > last)) { last = ins.at; lastBody = ins.body ?? "[mídia]"; }
       }
-      if (last) await db.exec(`update conversations set last_message_at = greatest(coalesce(last_message_at, $2), $2),
+      if (last && opts.recovery) {
+        // recuperação do período fora do ar: a conversa volta para a Central com a última mensagem e as não lidas pendentes
+        await db.exec(`update conversations cv set
+             last_message_preview = case when cv.last_message_at is null or $2 >= cv.last_message_at then left($3, 160) else cv.last_message_preview end,
+             last_message_at = greatest(coalesce(cv.last_message_at, $2), $2),
+             last_inbound_at = greatest(cv.last_inbound_at, (select max(m.created_at) from messages m where m.conversation_id = cv.id and m.direction = 'inbound')),
+             archived_at = null, archive_reason = null, pre_archive_status = null,
+             status = case when $4 > 0 then 'open' else coalesce(cv.pre_archive_status, cv.status) end,
+             unread_count = case when cv.assigned_user_id is null then cv.unread_count else greatest(cv.unread_count,
+               (select count(*)::int from messages m where m.conversation_id = cv.id and m.direction = 'inbound'
+                  and m.created_at > coalesce((select max(o.created_at) from messages o where o.conversation_id = cv.id and o.direction = 'outbound'), '-infinity'::timestamptz))) end
+           where cv.id = $1`, [convId, last.toISOString(), lastBody, newInbound]);
+      } else if (last) await db.exec(`update conversations set last_message_at = greatest(coalesce(last_message_at, $2), $2),
                                  last_message_preview = coalesce(last_message_preview, left($3, 160)) where id = $1`, [convId, last.toISOString(), lastBody]);
       if (opts.distributeUnanswered) await distributeIfUnanswered(db, conn.company_id, convId, contact.id, conn.id);
     }
     if (h.metadata?.progress != null)
       await db.exec(`update whatsapp_connections set onboarding = onboarding || jsonb_build_object('history_shared', true, 'history_progress', $2::int) where id = $1`, [conn.id, h.metadata.progress]);
   }
+  return imported;
 }
 
 /**

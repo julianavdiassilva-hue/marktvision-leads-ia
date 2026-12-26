@@ -6,7 +6,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { withScope, SYSTEM, type Db } from "../db";
 import { hashSecret } from "../services/whatsapp";
-import { archiveConnectionConversations } from "../messaging";
+import { archiveConnectionConversations, restoreDisconnectedConversations } from "../messaging";
 import { enrichPeer } from "../integrations/whatsapp/lid";
 import { distributePending, handleEchoes, handleHistory, handleMessages, type Conn } from "./whatsapp";
 
@@ -76,8 +76,8 @@ export function peerOf(key: EvoKey): { phone: string | null; userId: string | nu
 }
 
 async function connByInstance(db: Db, instance: string) {
-  return db.maybeOne<Conn & { webhook_secret_hash: string | null; status: string }>(
-    `select id, company_id, phone_number, connection_mode, webhook_secret_hash, status from whatsapp_connections where provider = 'evolution' and instance_name = $1`, [instance]);
+  return db.maybeOne<Conn & { webhook_secret_hash: string | null; status: string; last_sync_at: string | null }>(
+    `select id, company_id, phone_number, connection_mode, webhook_secret_hash, status, last_sync_at from whatsapp_connections where provider = 'evolution' and instance_name = $1`, [instance]);
 }
 
 /** "unknown" = sessão que não existe mais no sistema (antiga/excluída): o aviso é descartado sem erro. */
@@ -131,6 +131,69 @@ export async function applyEditOrRevoke(db: Db, companyId: string, m: EvoMessage
   return true;
 }
 
+/**
+ * Importa mensagens como histórico (horário original, sem IA nem avisos), agrupadas por cliente.
+ * Usado pelas conversas recentes que o WhatsApp manda ao conectar e pela recuperação do período fora do ar.
+ * Mensagens já gravadas são ignoradas (id do WhatsApp). Devolve quantas mensagens novas entraram.
+ */
+async function importAsHistory(db: Db, conn: Conn, list: EvoMessage[], opts: { recovery?: boolean } = {}) {
+  // um aviso por vez por empresa: duas mensagens do mesmo cliente chegando juntas não criam dois cadastros
+  await db.exec(`select pg_advisory_xact_lock(hashtext($1))`, [`contatos:${conn.company_id}`]);
+  const biz = (conn.phone_number ?? "").replace(/\D/g, "");
+  const threads = new Map<string, { context: { wa_id?: string; user_id?: string; username?: string }; messages: Record<string, unknown>[] }>();
+  for (const m of [...list].sort((a, b) => Number(a.messageTimestamp ?? 0) - Number(b.messageTimestamp ?? 0))) {
+    if (!m?.key?.id || !m.messageTimestamp) continue;
+    if (opts.recovery && await applyEditOrRevoke(db, conn.company_id, m)) continue; // edição/apagada: aplica na mensagem original
+    const p0 = peerOf(m.key); if (!p0) continue;
+    const peer = await enrichPeer(p0);
+    const k = peer.phone ?? peer.userId!;
+    const t = threads.get(k) ?? { context: { wa_id: peer.phone ?? undefined, user_id: peer.userId ?? undefined }, messages: [] };
+    if (!m.key.fromMe && m.pushName && !t.context.username) t.context.username = m.pushName;
+    const common = { ...toCommon(m), id: m.key.id, timestamp: String(m.messageTimestamp) };
+    t.messages.push(m.key.fromMe ? { ...common, from: biz, to: peer.phone ?? undefined }
+                                 : { ...common, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
+    threads.set(k, t);
+  }
+  if (!threads.size) return 0;
+  return handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] },
+    { distributeUnanswered: true, recovery: opts.recovery });
+}
+
+/** Agenda a busca das mensagens do período em que o número ficou sem comunicação com a plataforma. */
+async function enqueueRecovery(db: Db, conn: Conn, since: Date) {
+  const from = new Date(Math.max(since.getTime() - 10 * 60_000, Date.now() - RECOVERY_MAX_DAYS * 86_400_000));
+  await db.exec(`insert into jobs (company_id, type, payload, dedupe_key, run_at) values ($1, 'whatsapp.recover', $2, $3, now() + interval '20 seconds') on conflict do nothing`,
+    [conn.company_id, { connectionId: conn.id, from: from.toISOString() }, `whatsapp.recover:${conn.id}`]);
+}
+
+export const RECOVERY_MAX_DAYS = 14;
+const RECOVERY_PAGE = 100;
+const RECOVERY_MAX_PAGES = 60; // até 6.000 mensagens por recuperação
+
+/**
+ * Recupera as mensagens que o servidor do WhatsApp (Evolution) recebeu/guardou num período e que não chegaram
+ * à plataforma (ex.: plataforma fora do ar). Entram como histórico — sem resposta automática da IA — e conversas
+ * sem resposta vão para os vendedores. Idempotente: pode rodar várias vezes.
+ */
+export async function recoverEvolutionMessages(connectionId: string, from: Date, to: Date = new Date()) {
+  const conn = await withScope(SYSTEM, (db) => db.maybeOne<Conn & { instance_name: string | null; provider: string }>(
+    `select id, company_id, phone_number, connection_mode, instance_name, provider from whatsapp_connections where id = $1`, [connectionId]));
+  if (!conn || conn.provider !== "evolution" || !conn.instance_name) return { found: 0, imported: 0 };
+  const { evolutionApi } = await import("../integrations/whatsapp/evolution");
+  const list: EvoMessage[] = [];
+  for (let page = 1; page <= RECOVERY_MAX_PAGES; page++) {
+    const r = await evolutionApi.messagesBetween(conn.instance_name, from, to, page, RECOVERY_PAGE);
+    list.push(...(r.records as EvoMessage[]));
+    if (page >= r.pages || r.records.length < RECOVERY_PAGE) break;
+  }
+  const imported = await withScope(SYSTEM, async (db) => {
+    const n = await importAsHistory(db, conn, list, { recovery: true });
+    await db.exec(`update whatsapp_connections set last_sync_at = greatest(coalesce(last_sync_at, $2), $2) where id = $1`, [conn.id, to.toISOString()]);
+    return n;
+  });
+  return { found: list.length, imported };
+}
+
 export async function processEvolutionWebhook(p: EvoPayload) {
   if (!p.instance) return { handled: 0 };
   return withScope(SYSTEM, async (db) => {
@@ -143,8 +206,13 @@ export async function processEvolutionWebhook(p: EvoPayload) {
         const phone = d.wuid ? "+" + d.wuid.split("@")[0].split(":")[0] : null;
         // outro número conectado no lugar: as conversas do número antigo saem da Central (ficam no histórico)
         if (phone && conn.phone_number && conn.phone_number.replace(/\D/g, "") !== phone.replace(/\D/g, "")) {
-          await archiveConnectionConversations(db, conn.id);
+          await archiveConnectionConversations(db, conn.id, "replaced");
           await db.exec(`update whatsapp_connections set connected_at = now() where id = $1`, [conn.id]);
+        } else {
+          // o MESMO número voltou: conversas que saíram da Central pela queda voltam como estavam
+          await restoreDisconnectedConversations(db, conn.id);
+          // e as mensagens do período em que ficou fora (guardadas pelo servidor do WhatsApp) são buscadas pela fila
+          if (conn.last_sync_at && Date.now() - new Date(conn.last_sync_at).getTime() > 5 * 60_000) await enqueueRecovery(db, conn, new Date(conn.last_sync_at));
         }
         await db.exec(`update whatsapp_connections set status = 'connected', connected_at = coalesce(connected_at, now()), last_sync_at = now(), last_error = null,
                           phone_number = coalesce($2, phone_number) where id = $1`, [conn.id, phone]);
@@ -155,7 +223,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
         if (why) await db.exec(`update whatsapp_connections set last_error = $2 where id = $1 and status = 'pending'`, [conn.id, why]);
       } else if (d.state === "close") {
         const loggedOut = d.statusReason === 401;
-        if (loggedOut) await archiveConnectionConversations(db, conn.id); // desconectado no celular: conversas saem da Central
+        if (loggedOut) await archiveConnectionConversations(db, conn.id, "disconnect"); // desconectado no celular: conversas saem da Central
         await db.exec(`update whatsapp_connections set status = $2, last_error = $3 where id = $1 and status <> 'pending'`,
           [conn.id, loggedOut ? "disconnected" : "error", loggedOut ? "O WhatsApp foi desconectado no celular (Aparelhos conectados). Gere um novo QR Code para reconectar." : "Conexão com o WhatsApp interrompida. O servidor tenta reconectar automaticamente."]);
       }
@@ -188,26 +256,10 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       return { handled: n };
     }
     if (ev === "messages.set") {
-      // um aviso por vez por empresa: duas mensagens do mesmo cliente chegando juntas não criam dois cadastros
-      await db.exec(`select pg_advisory_xact_lock(hashtext($1))`, [`contatos:${conn.company_id}`]);
       // Conversas recentes enviadas pelo WhatsApp ao conectar o número: importadas como histórico
       // (horário original, sem IA). Conversas SEM RESPOSTA (última mensagem do cliente) já vão para os vendedores, em rodízio.
       const list = (Array.isArray(p.data) ? p.data : ((p.data as { messages?: unknown[] })?.messages ?? [])) as EvoMessage[];
-      const biz = (conn.phone_number ?? "").replace(/\D/g, "");
-      const threads = new Map<string, { context: { wa_id?: string; user_id?: string; username?: string }; messages: Record<string, unknown>[] }>();
-      for (const m of list) {
-        if (!m?.key?.id || !m.messageTimestamp) continue;
-        const p0 = peerOf(m.key); if (!p0) continue;
-        const peer = await enrichPeer(p0);
-        const k = peer.phone ?? peer.userId!;
-        const t = threads.get(k) ?? { context: { wa_id: peer.phone ?? undefined, user_id: peer.userId ?? undefined }, messages: [] };
-        if (!m.key.fromMe && m.pushName && !t.context.username) t.context.username = m.pushName;
-        const common = { ...toCommon(m), id: m.key.id, timestamp: String(m.messageTimestamp) };
-        t.messages.push(m.key.fromMe ? { ...common, from: biz, to: peer.phone ?? undefined }
-                                     : { ...common, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
-        threads.set(k, t);
-      }
-      if (threads.size) await handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] }, { distributeUnanswered: true });
+      await importAsHistory(db, conn, list);
       return { handled: list.length };
     }
     if (ev === "messages.update") {

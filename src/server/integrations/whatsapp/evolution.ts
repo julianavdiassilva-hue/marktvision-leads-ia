@@ -70,6 +70,16 @@ export const evolutionApi = {
     const r = await evo<{ version?: string }>("/", { timeoutMs: 10_000 });
     return { version: r.version ?? null };
   },
+  /**
+   * Mensagens guardadas pelo servidor (DATABASE_SAVE_DATA_NEW_MESSAGE) num período — da mais nova para a mais antiga.
+   * Filtro de data conferido no código da v2.3.8 (channel.service fetchMessages: exige gte E lte).
+   */
+  async messagesBetween(instanceName: string, from: Date, to: Date, page: number, size: number): Promise<{ records: unknown[]; pages: number }> {
+    const r = await evo<{ messages?: { pages?: number; records?: unknown[] } }>(`/chat/findMessages/${encodeURIComponent(instanceName)}`, {
+      method: "POST", timeoutMs: 60_000,
+      body: { where: { messageTimestamp: { gte: from.toISOString(), lte: to.toISOString() } }, page, offset: size } });
+    return { records: r.messages?.records ?? [], pages: r.messages?.pages ?? 1 };
+  },
   async logout(instanceName: string) { await evo(`/instance/logout/${encodeURIComponent(instanceName)}`, { method: "DELETE" }); },
   async remove(instanceName: string) { await evo(`/instance/delete/${encodeURIComponent(instanceName)}`, { method: "DELETE" }); },
 };

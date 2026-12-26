@@ -11,7 +11,7 @@ import { ensureConversation, sendAndRecord, windowOpen } from "../messaging";
 import { cleanupAbandonedQr, credentialsOf } from "../services/whatsapp";
 import { metaOnboarding } from "../integrations/whatsapp/meta";
 import { distributePending, processWhatsAppWebhook, resolveLidContacts } from "../webhooks/whatsapp";
-import { processEvolutionWebhook } from "../webhooks/evolution";
+import { processEvolutionWebhook, recoverEvolutionMessages } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
 import { dispatchSettings, nextInRotation } from "@/lib/dispatch";
 import { runCrmAutomations } from "../services/crm-automations";
@@ -223,6 +223,8 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   "campaign.start_scheduled": startScheduled,
   "whatsapp.send_text": sendText,
   "whatsapp.coexistence_sync": coexistenceSync,
+  // número reconectou depois de um período sem comunicação: busca no servidor do WhatsApp as mensagens desse período
+  "whatsapp.recover": async (job) => { await recoverEvolutionMessages(String(job.payload.connectionId), new Date(String(job.payload.from))); },
   "ai.reply": async (job) => { await aiReplyJob(String(job.payload.conversationId)); },
   // mídias recebidas (imagem, áudio, vídeo, documento): download e armazenamento por empresa
   "whatsapp.media": async (job) => { await mediaJob(job.payload as never, job.attempts >= job.max_attempts); },

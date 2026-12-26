@@ -168,12 +168,12 @@ export async function disconnectNumber(ctx: AuthContext, id: string, remove = fa
       catch (e) { if (!(e instanceof ProviderError && e.code === 404)) throw providerError(e); }
     }
     if (remove) {
-      await archiveConnectionConversations(db, id); // conversas do número excluído saem da Central
+      await archiveConnectionConversations(db, id, "removed"); // conversas do número excluído saem da Central
       await db.exec(`delete from whatsapp_connections where id = $1`, [id]);
     }
     else {
       await db.exec(`update whatsapp_connections set status='disconnected', credentials_encrypted=null, last_error=null where id = $1`, [id]);
-      await archiveConnectionConversations(db, id); // número desconectado: conversas saem da Central (histórico mantido)
+      await archiveConnectionConversations(db, id, "disconnect"); // número desconectado: conversas saem da Central (histórico mantido)
     }
     await audit(db, ctx, remove ? "whatsapp.delete" : "whatsapp.disconnect", { type: "whatsapp_connection", id });
   });
@@ -203,6 +203,36 @@ export async function setConnectionCampaignUse(ctx: AuthContext, id: string, ena
   });
 }
 
+/**
+ * Botão "Recuperar conversas": busca no servidor do WhatsApp (Evolution) as mensagens dos últimos dias que não
+ * chegaram à plataforma (ex.: sistema fora do ar) e traz de volta à Central as conversas deste número que tiveram
+ * mensagens no período e saíram dela por queda/desconexão. Administrador ou o vendedor dono do número.
+ */
+export async function recoverConversations(ctx: AuthContext, id: string, days: number) {
+  const companyId = assertCompany(ctx);
+  const { RECOVERY_MAX_DAYS, recoverEvolutionMessages } = await import("../webhooks/evolution");
+  const d = parse(z.coerce.number().int().min(1, "Escolha de 1 a 14 dias.").max(RECOVERY_MAX_DAYS, "Escolha de 1 a 14 dias."), days);
+  const w = await withScope(scopeOf(ctx), async (db) => {
+    await loadManageable(db, ctx, companyId, id);
+    return db.one<{ provider: string; status: string }>(`select provider, status from whatsapp_connections where id = $1`, [id]);
+  });
+  if (w.provider !== "evolution") throw invalid("A recuperação está disponível para números conectados por QR Code.");
+  if (w.status !== "connected") throw invalid("Conecte o número (QR Code) antes de recuperar as conversas.");
+  const from = new Date(Date.now() - d * 86_400_000);
+  let r: { found: number; imported: number };
+  try { r = await recoverEvolutionMessages(id, from); } catch (e) { throw providerError(e); }
+  return withScope(scopeOf(ctx), async (db) => {
+    // conversas do período que saíram da Central por queda/desconexão (ou antes de existir o motivo) voltam como estavam
+    const restored = await db.exec(`update conversations cv set archived_at = null, archive_reason = null,
+                                       status = coalesce(cv.pre_archive_status, cv.status), pre_archive_status = null
+                                     where cv.company_id = $1 and cv.whatsapp_connection_id = $2 and cv.archived_at is not null
+                                       and (cv.archive_reason is null or cv.archive_reason = 'disconnect')
+                                       and exists (select 1 from messages m where m.conversation_id = cv.id and m.created_at >= $3)`, [companyId, id, from.toISOString()]);
+    await audit(db, ctx, "whatsapp.recover", { type: "whatsapp_connection", id }, { days: d, found: r.found, imported: r.imported, restored });
+    return { found: r.found, imported: r.imported, restored };
+  });
+}
+
 /** Botão do administrador: tira da Central as conversas atuais deste número (ex.: eram do número antigo). */
 export async function archiveConversationsOf(ctx: AuthContext, id: string) {
   const companyId = assertCompany(ctx);
@@ -210,7 +240,7 @@ export async function archiveConversationsOf(ctx: AuthContext, id: string) {
   assertCompanyAdmin(ctx);
   return withScope(scopeOf(ctx), async (db) => {
     await loadOwn(db, companyId, id);
-    const n = await archiveConnectionConversations(db, id);
+    const n = await archiveConnectionConversations(db, id, "manual");
     await audit(db, ctx, "whatsapp.archive_conversations", { type: "whatsapp_connection", id }, { count: n });
     return n;
   });

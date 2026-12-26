@@ -38,6 +38,15 @@ export async function archiveConversationsAction(id: string) {
   return runAction(async (ctx) => { const n = await archiveConversationsOf(ctx, id); return { message: `${n} conversa(s) arquivada(s). Se o cliente mandar nova mensagem para este número, a conversa volta.` }; });
 }
 
+export async function recoverConversationsAction(id: string, days: number) {
+  const { recoverConversations } = await import("@/server/services/whatsapp");
+  return runAction(async (ctx) => {
+    const r = await recoverConversations(ctx, id, days);
+    if (!r.found && !r.restored) return { message: "O servidor do WhatsApp não tem mensagens guardadas neste período para este número. Mensagens recebidas enquanto o número estava desconectado (ou com o servidor desligado) só existem no celular." };
+    return { message: `${r.imported} mensagem(ns) recuperada(s)${r.found > r.imported ? ` (${r.found - r.imported} já estavam no sistema)` : ""} · ${r.restored} conversa(s) de volta à Central.` };
+  });
+}
+
 export async function cancelQrAction(id: string) {
   const { cancelQrConnection } = await import("@/server/services/whatsapp");
   return runAction(async (ctx) => { await cancelQrConnection(ctx, id); });
