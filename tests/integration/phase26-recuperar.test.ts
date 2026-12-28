@@ -4,6 +4,9 @@ import { closePool, withScope, SYSTEM } from "@/server/db";
 import { createCompany } from "@/server/services/companies";
 import { archiveConversationsOf, disconnectNumber, recoverConversations } from "@/server/services/whatsapp";
 import { processEvolutionWebhook, recoverEvolutionMessages } from "@/server/webhooks/evolution";
+import { POST as evolutionRoute } from "@/app/api/webhooks/evolution/route";
+import { runWorkerOnce } from "@/server/jobs/worker";
+import { createHash } from "node:crypto";
 import { AppError } from "@/server/errors";
 import type { AuthContext } from "@/server/auth/core";
 import { ADMIN, loginAs } from "./helpers";
@@ -133,5 +136,27 @@ describe("Recuperar conversas do período fora do ar", () => {
 
     await disconnectNumber(gestor, connId);
     await expectError(recoverConversations(gestor, connId, 3), "VALIDATION", /Conecte o número/);
+  });
+
+  it("histórico grande ao conectar: a rota responde na hora e a fila importa em partes (inclusive mensagens enviadas pelo celular a clientes @lid)", async () => {
+    await owner((db) => db.query(`update whatsapp_connections set status = 'connected', webhook_secret_hash = $2 where id = $1`, [connId, createHash("sha256").update("segredo-rc").digest("hex")]));
+    const data: Record<string, unknown>[] = [];
+    for (let i = 0; i < 25; i++) {
+      const jid = `55919777${String(i).padStart(5, "0")}@s.whatsapp.net`;
+      data.push({ key: { remoteJid: jid, fromMe: false, id: `HIST-${i}-a` }, pushName: `Cliente Hist ${i}`, message: { conversation: "Quero informações" }, messageType: "conversation", messageTimestamp: at(40) });
+      data.push({ key: { remoteJid: jid, fromMe: true, id: `HIST-${i}-b` }, message: { conversation: "Claro! Como posso ajudar?" }, messageType: "conversation", messageTimestamp: at(39) });
+    }
+    data.push({ key: { remoteJid: "123456789012345@lid", fromMe: true, id: "HIST-LID-out" }, message: { conversation: "Enviada do celular" }, messageType: "conversation", messageTimestamp: at(38) });
+    const res = await evolutionRoute(new Request("http://app/api/webhooks/evolution", { method: "POST", headers: { "x-mv-webhook-secret": "segredo-rc", "content-type": "application/json" },
+      body: JSON.stringify({ event: "messages.set", instance: inst, data }) }));
+    expect(res.status).toBe(200);
+    const before = await withScope(SYSTEM, (db) => db.one<{ n: number }>(`select count(*)::int as n from messages where provider_message_id like 'HIST-%'`));
+    expect(before.n).toBe(0); // ainda não importou: só registrou e agendou
+    for (let i = 0; i < 5; i++) await runWorkerOnce(20);
+    const after = await withScope(SYSTEM, (db) => db.query<{ direction: string; n: number }>(`select direction, count(*)::int as n from messages where provider_message_id like 'HIST-%' group by direction order by direction`));
+    expect(after).toEqual([{ direction: "inbound", n: 25 }, { direction: "outbound", n: 26 }]);
+    const ev = await withScope(SYSTEM, (db) => db.one<{ error: string | null; processed_at: string | null }>(`select error, processed_at from webhook_events where payload->>'event' = 'messages.set' order by id desc limit 1`));
+    expect(ev.error).toBeNull();
+    expect(ev.processed_at).not.toBeNull();
   });
 });

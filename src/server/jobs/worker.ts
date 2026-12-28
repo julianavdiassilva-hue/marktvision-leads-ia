@@ -11,7 +11,7 @@ import { ensureConversation, sendAndRecord, windowOpen } from "../messaging";
 import { cleanupAbandonedQr, credentialsOf } from "../services/whatsapp";
 import { metaOnboarding } from "../integrations/whatsapp/meta";
 import { distributePending, processWhatsAppWebhook, resolveLidContacts } from "../webhooks/whatsapp";
-import { processEvolutionWebhook, recoverEvolutionMessages } from "../webhooks/evolution";
+import { processEvolutionWebhook, processHistoryEvent, recoverEvolutionMessages } from "../webhooks/evolution";
 import { renderTemplate } from "@/lib/template";
 import { dispatchSettings, nextInRotation } from "@/lib/dispatch";
 import { runCrmAutomations } from "../services/crm-automations";
@@ -224,6 +224,15 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   "whatsapp.send_text": sendText,
   "whatsapp.coexistence_sync": coexistenceSync,
   // número reconectou depois de um período sem comunicação: busca no servidor do WhatsApp as mensagens desse período
+  // histórico enviado pelo WhatsApp ao conectar um número (QR Code): importado em partes
+  "evolution.history": async (job) => {
+    const eventId = Number(job.payload.eventId);
+    try { await processHistoryEvent(eventId); }
+    catch (e) {
+      await withScope(SYSTEM, (db) => db.exec(`update webhook_events set error = $2 where id = $1`, [eventId, String((e as Error)?.message ?? e).slice(0, 1000)]));
+      throw e;
+    }
+  },
   "whatsapp.recover": async (job) => { await recoverEvolutionMessages(String(job.payload.connectionId), new Date(String(job.payload.from))); },
   "ai.reply": async (job) => { await aiReplyJob(String(job.payload.conversationId)); },
   // mídias recebidas (imagem, áudio, vídeo, documento): download e armazenamento por empresa

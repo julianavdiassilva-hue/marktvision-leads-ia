@@ -264,6 +264,11 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Histórico ao conectar mais robusto — ✅ (28/12/2026)
+- O histórico que o WhatsApp manda ao conectar um número (pode ter milhares de mensagens) agora é recebido na hora e importado pela fila em partes (10 clientes por vez, cada parte na sua transação). Antes era importado dentro do próprio aviso: passando de 30 s o servidor Evolution desistia e reenviava o mesmo lote até 10 vezes, travando a importação.
+- Mensagens enviadas pelo celular para clientes identificados só pelo código do WhatsApp (@lid) entram como "enviadas" (antes podiam virar "recebidas" quando o telefone do número ainda não era conhecido).
+- `servidor.sh diagnostico`: novas seções "Histórico enviado pelo WhatsApp ao conectar" (quantas mensagens chegaram e se foram importadas, e o que o WhatsApp informou ao servidor) e "Conversas na Central sem nenhuma mensagem" (onde estão as mensagens desse cliente).
+
 ## Disco cheio no servidor — ✅ (26/12/2026)
 - `servidor.sh limpar`: libera espaço sem tocar nos dados (cache/imagens antigas do Docker, backups manuais antigos — ficam os 4 mais recentes —, registros do sistema, pacotes baixados).
 - `atualizar` e `backup`: com menos de 2 GB livres limpam antes; com menos de 1 GB param com mensagem clara; backup que falha não deixa arquivo pela metade; depois de atualizar, as sobras da montagem anterior são removidas (antes acumulavam a cada atualização).

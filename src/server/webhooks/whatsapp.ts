@@ -214,7 +214,8 @@ export async function handleHistory(db: Db, conn: Conn, value: Record<string, un
       const convId = await ensureConversation(db, conn.company_id, contact.id, conn.id);
       let last: Date | null = null; let lastBody: string | null = null; let newInbound = 0;
       for (const m of t.messages ?? []) {
-        const outbound = !m.from_user_id && !!m.from && m.from.replace(/\D/g, "") === bizDigits || (!!m.to && !m.from_user_id);
+        // QR Code: o sentido vem marcado (fromMe) — vale mesmo quando o telefone do número ainda não é conhecido
+        const outbound = typeof m.outbound === "boolean" ? m.outbound : !m.from_user_id && !!m.from && m.from.replace(/\D/g, "") === bizDigits || (!!m.to && !m.from_user_id);
         const ins = await insertMessage(db, { companyId: conn.company_id, conversationId: convId, contactId: contact.id, direction: outbound ? "outbound" : "inbound",
           senderType: outbound ? "user" : "contact", m, channel: "history", status: outbound ? "sent" : "received" });
         if (ins.inserted) { imported++; if (!outbound) newInbound++; }

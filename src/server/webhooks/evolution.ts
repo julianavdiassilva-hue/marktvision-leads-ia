@@ -150,13 +150,38 @@ async function importAsHistory(db: Db, conn: Conn, list: EvoMessage[], opts: { r
     const t = threads.get(k) ?? { context: { wa_id: peer.phone ?? undefined, user_id: peer.userId ?? undefined }, messages: [] };
     if (!m.key.fromMe && m.pushName && !t.context.username) t.context.username = m.pushName;
     const common = { ...toCommon(m), id: m.key.id, timestamp: String(m.messageTimestamp) };
-    t.messages.push(m.key.fromMe ? { ...common, from: biz, to: peer.phone ?? undefined }
-                                 : { ...common, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
+    t.messages.push(m.key.fromMe ? { ...common, outbound: true, from: biz, to: peer.phone ?? undefined }
+                                 : { ...common, outbound: false, from: peer.phone ?? undefined, from_user_id: peer.userId ?? undefined });
     threads.set(k, t);
   }
   if (!threads.size) return 0;
   return handleHistory(db, conn, { history: [{ threads: [...threads.values()].map((t) => ({ id: t.context.wa_id, ...t })) }] },
     { distributeUnanswered: true, recovery: opts.recovery });
+}
+
+/**
+ * Histórico enviado pelo WhatsApp ao conectar (messages.set): pode ter milhares de mensagens. A rota responde na hora
+ * e a fila importa em partes (um cliente por vez, cada um na sua transação) — sem estourar o tempo de espera do
+ * servidor Evolution (30 s), que reenviaria o mesmo lote várias vezes, nem segurar as mensagens novas que chegam.
+ */
+export async function processHistoryEvent(eventId: number) {
+  const ev = await withScope(SYSTEM, (db) => db.maybeOne<{ payload: EvoPayload }>(`select payload from webhook_events where id = $1`, [eventId]));
+  if (!ev?.payload.instance) return { imported: 0 };
+  const p = ev.payload;
+  const conn = await withScope(SYSTEM, (db) => connByInstance(db, p.instance!));
+  if (!conn) return { imported: 0 };
+  const list = (Array.isArray(p.data) ? p.data : ((p.data as { messages?: unknown[] })?.messages ?? [])) as EvoMessage[];
+  const byPeer = new Map<string, EvoMessage[]>();
+  for (const m of list) { const k = m?.key?.remoteJid; if (!k) continue; byPeer.set(k, [...(byPeer.get(k) ?? []), m]); }
+  let imported = 0;
+  const groups = [...byPeer.values()];
+  for (let i = 0; i < groups.length; i += 10) {
+    const part = groups.slice(i, i + 10).flat();
+    // telefone do número pode ter chegado depois do histórico (conexão nova): lê de novo a cada parte
+    imported += await withScope(SYSTEM, async (db) => importAsHistory(db, (await connByInstance(db, p.instance!)) ?? conn, part));
+  }
+  await withScope(SYSTEM, (db) => db.exec(`update whatsapp_connections set onboarding = onboarding || jsonb_build_object('history_imported_at', now()::text, 'history_messages', $2::int) where id = $1`, [conn.id, imported]));
+  return { imported };
 }
 
 /** Agenda a busca das mensagens do período em que o número ficou sem comunicação com a plataforma. */

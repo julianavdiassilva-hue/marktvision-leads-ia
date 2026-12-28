@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Histórico em fila — Integração (1 novo, phase26) ✅ (232/232) · E2E ✅ (76/76)
+Rota recebe histórico de 51 mensagens / 26 clientes, responde 200 sem importar; a fila importa em partes: 25 recebidas + 26 enviadas (inclui enviada pelo celular a cliente @lid); aviso marcado sem erro. Consultas novas do diagnóstico executadas no banco de teste.
+
 ## Disco cheio — `bash -n servidor.sh` ✅; poda de backups manuais conferida em pasta de teste (6 backups → ficam os 4 mais novos; sessão sem banco removida).
 
 ## Recuperar conversas — Integração (3 novos, phase26) ✅ (231/231) · E2E ✅ (76/76)

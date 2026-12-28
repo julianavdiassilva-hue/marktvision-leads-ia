@@ -334,6 +334,25 @@ diagnostico() {
   $q "select to_char(received_at at time zone 'America/Belem','DD/MM HH24:MI:SS') as quando, payload->>'event' as evento, payload->>'instance' as sessao,
              case when processed_at is not null then 'ok' else left(coalesce(error,'pendente'),60) end as resultado
         from webhook_events where provider='evolution' order by id desc limit 12"
+  titulo "Histórico enviado pelo WhatsApp ao conectar (últimos 3 dias)"
+  $q "select to_char(e.received_at at time zone 'America/Belem','DD/MM HH24:MI') as quando, co.name as empresa, w.display_name as numero,
+             case when jsonb_typeof(e.payload->'data') = 'array' then jsonb_array_length(e.payload->'data') else 0 end as mensagens,
+             coalesce(left(e.error,60), case when j.status is null or j.status = 'done' then 'importado' when j.status = 'failed' then 'falhou' else 'importando' end) as resultado
+        from webhook_events e left join whatsapp_connections w on w.instance_name = e.payload->>'instance' left join companies co on co.id = w.company_id
+        left join jobs j on j.type = 'evolution.history' and (j.payload->>'eventId')::bigint = e.id
+       where e.provider = 'evolution' and lower(e.payload->>'event') in ('messages.set','messages_set') and e.received_at > now() - interval '3 days'
+       order by e.id desc limit 10"
+  compose logs --tail 5000 evolution 2>/dev/null | grep -oE "recv [0-9]+ chats, [0-9]+ contacts, [0-9]+ msgs[^)]*\)[^,]*" | tail -6 | sed 's/^/  WhatsApp enviou: /' || true
+  titulo "Conversas na Central sem nenhuma mensagem (e onde estão as mensagens desse cliente)"
+  $q "select co.name as empresa, w.display_name as numero, left(coalesce(c.name, c.phone_e164, '-'),22) as cliente,
+             (select string_agg(w2.display_name || case when o.archived_at is not null then ' (arquivada' || coalesce(', ' || o.archive_reason,'') || ')' else '' end
+                     || ': ' || (select count(*) from messages m where m.conversation_id = o.id) || ' msg', ' · ')
+                from conversations o join whatsapp_connections w2 on w2.id = o.whatsapp_connection_id
+               where o.contact_id = cv.contact_id and o.id <> cv.id) as outras_conversas
+        from conversations cv join contacts c on c.id = cv.contact_id join companies co on co.id = cv.company_id
+        left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
+       where cv.archived_at is null and not exists (select 1 from messages m where m.conversation_id = cv.id)
+       order by cv.created_at desc limit 15"
   titulo "Erros recentes do servidor de conexão"
   compose logs --tail 300 evolution 2>/dev/null | grep -iE "error|erro|401|refused" | tail -8 | cut -c1-220 || true
   titulo "Recusas do WhatsApp ao conectar número (código: 401 aparelho recusado · 403 número bloqueado · 405/406 bloqueio temporário · 411 WhatsApp desatualizado · 440 conectado em outro lugar)"

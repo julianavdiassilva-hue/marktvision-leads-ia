@@ -10,7 +10,14 @@ export async function POST(req: Request) {
   // sessão antiga que não existe mais no sistema: descartado (evita tentativas repetidas do servidor de conexão)
   if (auth === "unknown") return new Response("Sessão desconhecida: aviso descartado.", { status: 200 });
   if (!auth) return new Response("Não autorizado.", { status: 401 });
-  const ev = await withScope(SYSTEM, (db) => db.one<{ id: number }>(`insert into webhook_events (provider, payload) values ('evolution', $1) returning id`, [payload]));
+  const history = (payload.event ?? "").toLowerCase().replace(/_/g, ".") === "messages.set";
+  const ev = await withScope(SYSTEM, async (db) => {
+    // histórico ao conectar (pode ser enorme): guardado e importado pela fila, em partes — resposta imediata
+    const r = await db.one<{ id: number }>(`insert into webhook_events (provider, payload, processed_at) values ('evolution', $1, ${history ? "now()" : "null"}) returning id`, [payload]);
+    if (history) await db.exec(`insert into jobs (type, payload, max_attempts) values ('evolution.history', $1, 5)`, [{ eventId: r.id }]);
+    return r;
+  });
+  if (history) return new Response("ok", { status: 200 });
   try {
     await processEvolutionWebhook(payload);
     await withScope(SYSTEM, (db) => db.exec(`update webhook_events set processed_at = now() where id = $1`, [ev.id]));
