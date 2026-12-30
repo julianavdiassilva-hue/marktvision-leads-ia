@@ -16,6 +16,7 @@ import { renderTemplate } from "@/lib/template";
 import { dispatchSettings, nextInRotation } from "@/lib/dispatch";
 import { runCrmAutomations } from "../services/crm-automations";
 import { aiReplyJob } from "../services/ai-agent";
+import { learnJob } from "../services/ai-learning";
 import { mediaJob } from "../services/media";
 
 type Job = { id: number; company_id: string | null; type: string; payload: Record<string, unknown>; attempts: number; max_attempts: number };
@@ -235,6 +236,8 @@ export const HANDLERS: Record<string, (j: Job) => Promise<Result>> = {
   },
   "whatsapp.recover": async (job) => { await recoverEvolutionMessages(String(job.payload.connectionId), new Date(String(job.payload.from))); },
   "ai.reply": async (job) => { await aiReplyJob(String(job.payload.conversationId)); },
+  // agente de IA estudando as conversas dos vendedores (botão "Aprender com os vendedores")
+  "ai.learn": async (job) => { await learnJob(job.payload as { companyId: string; days?: number; sellerIds?: string[] }); },
   // mídias recebidas (imagem, áudio, vídeo, documento): download e armazenamento por empresa
   "whatsapp.media": async (job) => { await mediaJob(job.payload as never, job.attempts >= job.max_attempts); },
   // automações comerciais do CRM: alertas a cada 5 minutos (o próprio trabalho se reagenda)

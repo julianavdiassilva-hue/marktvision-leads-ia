@@ -48,14 +48,14 @@ async function viaAnthropic(system: string, messages: ChatMessage[], effort: "lo
   }
 }
 
-async function viaCompat(system: string, messages: ChatMessage[], maxTokens: number, json: boolean) {
+async function viaCompat(system: string, messages: ChatMessage[], maxTokens: number, json: boolean, temperature = 0.3) {
   const base = (process.env.AI_BASE_URL || "").replace(/\/$/, "");
   let res: Response;
   try {
     res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(process.env.AI_API_KEY ? { Authorization: `Bearer ${process.env.AI_API_KEY}` } : {}) },
-      body: JSON.stringify({ model: aiConfig().model, max_tokens: maxTokens, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages],
+      body: JSON.stringify({ model: aiConfig().model, max_tokens: maxTokens, temperature, messages: [{ role: "system", content: system }, ...messages],
         ...(json ? { response_format: { type: "json_object" } } : {}) }),
       signal: AbortSignal.timeout(120_000),
     });
@@ -74,12 +74,12 @@ async function viaCompat(system: string, messages: ChatMessage[], maxTokens: num
 }
 
 /** Conversa com a IA (várias mensagens). */
-export async function chat(system: string, messages: ChatMessage[], opts: { effort?: "low" | "medium" | "high"; maxTokens?: number; json?: boolean } = {}) {
+export async function chat(system: string, messages: ChatMessage[], opts: { effort?: "low" | "medium" | "high"; maxTokens?: number; json?: boolean; temperature?: number } = {}) {
   const cfg = aiConfig();
   if (!cfg.ready) throw new AppError("INTEGRATION", NOT_CONFIGURED);
   const text = cfg.provider === "anthropic"
     ? await viaAnthropic(system, messages, opts.effort ?? "low", opts.maxTokens ?? 16000)
-    : await viaCompat(system, messages, opts.maxTokens ?? 2000, !!opts.json);
+    : await viaCompat(system, messages, opts.maxTokens ?? 2000, !!opts.json, opts.temperature);
   if (!text) throw new AppError("INTEGRATION", "A IA não retornou texto. Tente novamente.");
   return text;
 }

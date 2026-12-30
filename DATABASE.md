@@ -92,6 +92,11 @@ Sem tabelas novas: dashboard e relatórios são consultas sobre `contacts`, `cam
 - 0017: contatos do WhatsApp cujo "nome" era só o código/número (o WhatsApp manda isso quando o cliente não tem nome) ficam sem nome — ou "Contato WhatsApp" quando ainda não há telefone.
 - `contacts.wa_user_id` com `@lid` = cliente identificado pelo código interno do WhatsApp. O telefone é completado a partir dos arquivos da sessão do servidor Evolution (`lid-mapping-*.json`, pasta montada só para leitura em `EVOLUTION_SESSIONS_DIR`); se já existia outro cadastro com aquele telefone, os dois são juntados (`src/server/contacts-merge.ts`: conversas do mesmo número viram uma só, com todas as mensagens).
 
+## 0026 — Agente de IA que aprende com os vendedores
+- `ai_settings`: `human_style` (conversa natural), `use_learning` (usar guia e exemplos), `learned_playbook` (guia de comunicação gerado e editável), `learning_status` (idle/running/done/failed), `learning_error`, `learning_stats` (jsonb), `learned_at`.
+- Nova tabela `ai_examples` (`company_id` + RLS `tenant_isolation`): `situation` (o que o cliente disse) → `reply` (como a equipe respondeu), `source` (learned/manual), `outcome` (sale/opportunity/replied), `score`, `seller_user_id`, `conversation_id`, `enabled`, `tsv` (busca em português, índice GIN). Textos anonimizados (telefone, e-mail, documento, nomes).
+- Fila: trabalho `ai.learn` (botão "Aprender com os vendedores").
+
 ## 0025 — Avisos internos do WhatsApp
 - Remove mensagens que eram só avisos internos do WhatsApp (`[secretEncryptedMessage]` — edição/agendamento criptografado —, voto em enquete, reação criptografada, cabeçalho de álbum…).
 - Outros tipos ainda não exibidos passam a `body` legível ("mensagem não suportada") com `media_type = 'unsupported:<tipo>'` (o tipo técnico fica para o diagnóstico). Novas mensagens já chegam assim.

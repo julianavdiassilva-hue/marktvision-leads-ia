@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Agente de IA que aprende — Integração (5 novos, phase28) ✅ (239/239) · E2E ✅ (77/77, novo cenário "Agente de IA")
+Anonimização (telefone, e-mail, CPF, nomes) · aprendizado: só administrador, não roda duas vezes ao mesmo tempo, 2 exemplos de venda guardados sem dados pessoais, guia escrito pela IA (amostra enviada também anonimizada), outra empresa não vê nada · atendimento: instruções de conversa natural, guia, exemplo parecido, regra de não copiar valores e de honestidade sobre ser IA; desligar volta ao comportamento anterior · WhatsApp: duas mensagens seguidas e contexto do cliente (primeiro nome, primeiro contato) · exemplos: desligar/excluir (outra empresa não exclui) · resultados IA x vendedores com números do banco. E2E: /chatbot leva a /agente-ia, aprender, ensinar exemplo, resultados; vendedor sem acesso.
+
 ## Avisos internos e imagens embrulhadas — Integração (2 novos, phase27) ✅ (234/234) · E2E ✅ (76/76)
 `secretEncryptedMessage` e cabeçalho de álbum não viram mensagem; imagem dentro de mensagem temporária/visualização única/álbum aparece como imagem com legenda e vai para o download; tipo desconhecido mostra "mensagem não suportada". Migração 0025 conferida no banco de teste (transação desfeita): aviso removido, tipo técnico convertido, prévia corrigida. `bash -n servidor.sh` ✅.
 

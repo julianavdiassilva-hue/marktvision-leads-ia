@@ -264,6 +264,14 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## Agente de IA que aprende com os vendedores — ✅ (30/12/2026)
+- Novo menu **Agente de IA** (substitui "Chatbot IA"; o endereço antigo leva para lá; mesmas configurações mantidas) com 4 abas: Perfil do agente, Aprender com os vendedores, Exemplos e ensino, Resultados.
+- **Aprender com os vendedores**: estuda as conversas reais do período (30 a 365 dias), de toda a equipe ou de vendedores escolhidos; guarda até 300 pares "cliente disse → vendedor respondeu", com mais peso para os que viraram venda/negociação e respostas rápidas; sem telefones, e-mails, documentos e nomes. Com provedor de IA, escreve o **Guia de comunicação da equipe** (editável). Roda pela fila (`ai.learn`).
+- **Conversa natural**: frases curtas, espelha o jeito de cada cliente, uma pergunta por vez, sem frases de robô, até 2 mensagens seguidas; é honesto se perguntarem se é IA. A cada mensagem consulta os exemplos mais parecidos e o contexto do cliente (primeiro nome, primeiro contato ou retorno, etiquetas, etapa no CRM, campanha, período do dia). Preços e condições continuam vindo só do Contexto da empresa.
+- **Exemplos e ensino**: ensinar respostas ideais (prioridade), desligar/excluir exemplos.
+- **Resultados** (30 dias, dados reais): conversas e mensagens da IA, transferências, qualificados, vendas; IA x vendedores (tempo da 1ª resposta, conversas que viraram venda).
+- Migração 0026.
+
 ## "[secretEncryptedMessage]" nas conversas — ✅ (30/12/2026)
 - Era um aviso interno do WhatsApp (edição criptografada, enquete, cabeçalho de álbum de fotos), não a imagem. Agora esses avisos não aparecem mais na conversa (os antigos foram removidos — migração 0025).
 - Imagens, vídeos e documentos que chegam "embrulhados" (mensagem temporária, visualização única, álbum de várias fotos, documento com legenda) passam a aparecer como imagem/arquivo e são baixados.

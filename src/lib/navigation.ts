@@ -19,7 +19,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: "/meu-whatsapp", label: "Meu WhatsApp", icon: "Smartphone", anyOf: ["conversations"] },
   { href: "/crm", label: "CRM Comercial", icon: "KanbanSquare", anyOf: ["crm"] },
   { href: "/etiquetas", label: "Etiquetas", icon: "Tags", anyOf: ["tags"] },
-  { href: "/chatbot", label: "Chatbot IA", icon: "Bot", anyOf: ["ai_chatbot"], adminOnly: true },
+  { href: "/agente-ia", label: "Agente de IA", icon: "Bot", anyOf: ["ai_chatbot"], adminOnly: true },
   { href: "/contexto", label: "Contexto da empresa", icon: "BookOpen", anyOf: ["ai_chatbot"], adminOnly: true },
   { href: "/whatsapp", label: "WhatsApp Comercial", icon: "MessageCircle", anyOf: ["whatsapp"] },
   { href: "/equipe", label: "Equipe Comercial", icon: "UserCog", anyOf: ["sales_team"], adminOnly: true },

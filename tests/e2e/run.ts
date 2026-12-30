@@ -140,7 +140,7 @@ async function main() {
       await login(page, "rui.ref", "ruisenha12");
       const labels = await navLabels(page);
       assert(!labels.includes("CRM Comercial"), "CRM ainda visível: " + labels);
-      assert(!labels.includes("Equipe Comercial") && !labels.includes("Chatbot IA"), "vendedor vê área admin: " + labels);
+      assert(!labels.includes("Equipe Comercial") && !labels.includes("Agente de IA"), "vendedor vê área admin: " + labels);
       assert(labels.includes("Conversas"), "vendedor sem Conversas");
       for (const url of ["/crm", "/equipe", "/chatbot", "/contexto", "/admin/empresas"]) {
         await page.goto(BASE + url);
@@ -716,12 +716,29 @@ async function main() {
       await page.screenshot({ path: `${SHOTS}/20-contexto.png`, fullPage: true });
     });
     await step("chatbot sem provedor de IA: aviso claro e teste desabilitado (nada inventado)", async () => {
-      await page.goto(`${BASE}/chatbot`);
+      await page.goto(`${BASE}/chatbot`); // endereço antigo leva ao Agente de IA
+      await page.waitForURL(/\/agente-ia/);
       await page.getByText(/Nenhum provedor de IA configurado/).waitFor();
       assert(await page.getByLabel("Mensagem de teste").isDisabled(), "teste deveria estar desabilitado sem provedor");
       await page.getByRole("button", { name: "Salvar configurações" }).click();
       await page.getByRole("status").waitFor();
       await page.screenshot({ path: `${SHOTS}/21-chatbot.png`, fullPage: true });
+    });
+    await step("Agente de IA: aprender com os vendedores, ensinar exemplo e resultados", async () => {
+      await page.goto(`${BASE}/agente-ia?aba=aprendizado`);
+      await page.getByTestId("agente-aprendizado").waitFor();
+      await page.getByRole("button", { name: "Aprender com os vendedores" }).click();
+      await page.getByText(/O agente está estudando as conversas/).waitFor();
+      await page.screenshot({ path: `${SHOTS}/42-agente-aprendizado.png`, fullPage: true });
+      await page.goto(`${BASE}/agente-ia?aba=exemplos`);
+      await page.fill("#e-sit", "achei caro");
+      await page.fill("#e-rep", "Entendo! Posso te mostrar as opções de parcelamento?");
+      await page.getByRole("button", { name: "Ensinar" }).click();
+      await page.getByText("Exemplo ensinado ao agente.").waitFor();
+      await page.getByText("Entendo! Posso te mostrar as opções de parcelamento?").waitFor();
+      await page.screenshot({ path: `${SHOTS}/43-agente-exemplos.png`, fullPage: true });
+      await page.goto(`${BASE}/agente-ia?aba=resultados`);
+      await page.getByTestId("agente-resultados").getByText("IA x vendedores").waitFor();
     });
     await step("vendedor não acessa Chatbot IA nem Contexto", async () => {
       await login(page, "sara.ref", "sarasenha1");
