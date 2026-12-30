@@ -42,7 +42,7 @@ export function messageText(m: WaMessage): { body: string | null; mediaType: str
   if (t === "location") return { body: `[localização] ${part.name ?? ""} ${part.address ?? ""}`.trim(), mediaType: "location" };
   if (t === "contacts") return { body: "[contato compartilhado]", mediaType: "contacts" };
   if (t === "reaction") return { body: `[reação] ${part.emoji ?? ""}`, mediaType: "reaction" };
-  if (t === "unsupported") return { body: "[mensagem não suportada — veja no aplicativo do WhatsApp]", mediaType: null };
+  if (t === "unsupported") return { body: "[mensagem não suportada — veja no aplicativo do WhatsApp]", mediaType: typeof part.kind === "string" ? `unsupported:${part.kind}`.slice(0, 80) : null };
   return { body: `[${t}]`, mediaType: t };
 }
 

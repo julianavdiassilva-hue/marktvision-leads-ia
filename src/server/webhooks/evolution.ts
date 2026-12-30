@@ -33,9 +33,39 @@ export function adReferral(m: EvoMessage): { source_type: string; headline?: str
   return null;
 }
 
+/** Envelopes do WhatsApp que só embrulham a mensagem de verdade (temporária, visualização única, álbum, documento com legenda…). */
+const WRAPPERS = ["ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "viewOnceMessageV2Extension", "documentWithCaptionMessage",
+  "deviceSentMessage", "associatedChildMessage", "groupMentionedMessage", "botInvokeMessage", "futureProofMessage", "lottieStickerMessage"];
+/** Partes técnicas que acompanham as mensagens e não têm nada para mostrar. */
+const META_KEYS = new Set(["messageContextInfo", "senderKeyDistributionMessage"]);
+/**
+ * Avisos internos do WhatsApp que NÃO são mensagens do cliente: edição/agendamento criptografados (secretEncryptedMessage),
+ * voto em enquete, reação criptografada, resposta a evento, fixar/manter mensagem, cabeçalho de álbum (as fotos chegam separadas).
+ */
+const SILENT_KEYS = new Set(["secretEncryptedMessage", "encReactionMessage", "pollUpdateMessage", "encEventResponseMessage", "encCommentMessage",
+  "keepInChatMessage", "pinInChatMessage", "albumMessage", "messageHistoryBundle", "placeholderMessage"]);
+
+/** Tira os envelopes e devolve o conteúdo da mensagem (até 5 níveis: ex.: temporária → visualização única → imagem). */
+export function unwrapMessage(message: Record<string, unknown> | undefined | null): Record<string, unknown> {
+  let msg = (message ?? {}) as Record<string, unknown>;
+  for (let i = 0; i < 5; i++) {
+    const w = WRAPPERS.find((k) => (msg[k] as { message?: unknown } | undefined)?.message);
+    if (!w) break;
+    msg = (msg[w] as { message: Record<string, unknown> }).message;
+  }
+  return msg;
+}
+
+/** Aviso interno sem conteúdo para o atendimento (não vira mensagem na conversa). */
+export function isSilentMessage(m: EvoMessage): boolean {
+  const keys = Object.keys(unwrapMessage(m.message)).filter((k) => !META_KEYS.has(k));
+  if (keys.length) return keys.every((k) => SILENT_KEYS.has(k));
+  return SILENT_KEYS.has(m.messageType ?? "") || META_KEYS.has(m.messageType ?? "");
+}
+
 /** Converte a mensagem do WhatsApp (Baileys) para o formato comum (tipo + conteúdo). */
 export function toCommon(m: EvoMessage): { type: string; [k: string]: unknown } {
-  const msg = (m.message ?? {}) as Record<string, Record<string, unknown> | string | undefined>;
+  const msg = unwrapMessage(m.message) as Record<string, Record<string, unknown> | string | undefined>;
   if (typeof msg.conversation === "string") return { type: "text", text: { body: msg.conversation } };
   const ext = msg.extendedTextMessage as { text?: string } | undefined;
   if (ext?.text) return { type: "text", text: { body: ext.text } };
@@ -60,7 +90,9 @@ export function toCommon(m: EvoMessage): { type: string; [k: string]: unknown } 
   if (msg.locationMessage) { const l = msg.locationMessage as { name?: string; address?: string }; return { type: "location", location: { name: l.name, address: l.address } }; }
   if (msg.contactMessage || msg.contactsArrayMessage) return { type: "contacts", contacts: {} };
   if (msg.reactionMessage) return { type: "reaction", reaction: { emoji: (msg.reactionMessage as { text?: string }).text } };
-  return { type: m.messageType ?? "unsupported", [m.messageType ?? "unsupported"]: {} };
+  // tipo que o sistema ainda não mostra: guarda o nome técnico (diagnóstico) e mostra um aviso legível
+  const raw = Object.keys(msg).find((k) => !META_KEYS.has(k)) ?? m.messageType ?? "desconhecido";
+  return { type: "unsupported", unsupported: { kind: raw } };
 }
 
 /** Telefone (dígitos) e identificador alternativo do contato. Ignora grupos, status e canais. */
@@ -144,6 +176,7 @@ async function importAsHistory(db: Db, conn: Conn, list: EvoMessage[], opts: { r
   for (const m of [...list].sort((a, b) => Number(a.messageTimestamp ?? 0) - Number(b.messageTimestamp ?? 0))) {
     if (!m?.key?.id || !m.messageTimestamp) continue;
     if (opts.recovery && await applyEditOrRevoke(db, conn.company_id, m)) continue; // edição/apagada: aplica na mensagem original
+    if (isSilentMessage(m)) continue; // aviso interno do WhatsApp (edição criptografada, enquete, álbum…)
     const p0 = peerOf(m.key); if (!p0) continue;
     const peer = await enrichPeer(p0);
     const k = peer.phone ?? peer.userId!;
@@ -262,6 +295,7 @@ export async function processEvolutionWebhook(p: EvoPayload) {
       for (const m of list) {
         if (!m?.key?.id) continue;
         if (await applyEditOrRevoke(db, conn.company_id, m)) { n++; continue; }
+        if (isSilentMessage(m)) { n++; continue; } // aviso interno do WhatsApp: não vira mensagem na conversa
         const p0 = peerOf(m.key); if (!p0) continue;
         const peer = await enrichPeer(p0); // código @lid → telefone real (quando o WhatsApp informou à sessão)
         const ref = m.key.fromMe ? null : adReferral(m);

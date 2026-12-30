@@ -118,6 +118,9 @@ Modelo só com Nome e Telefone (telefone em dígitos), ambos reconhecidos automa
 ## (detalhe anterior) Número antigo e pendentes — Integração (3) ✅ (total 189/189) · E2E ✅ (69/69)
 Empresa sem vendedor: aviso e nada distribuído; ao cadastrar vendedora, a pendente vai para ela (vendedor não vê o resumo nem distribui) · dono desativado → lead para vendedor ativo · troca do número conectado arquiva as conversas antigas (reconexão do mesmo número não arquiva), cliente antigo que escreve volta, botão de arquivar (só administrador).
 
+## Avisos internos e imagens embrulhadas — Integração (2 novos, phase27) ✅ (234/234) · E2E ✅ (76/76)
+`secretEncryptedMessage` e cabeçalho de álbum não viram mensagem; imagem dentro de mensagem temporária/visualização única/álbum aparece como imagem com legenda e vai para o download; tipo desconhecido mostra "mensagem não suportada". Migração 0025 conferida no banco de teste (transação desfeita): aviso removido, tipo técnico convertido, prévia corrigida. `bash -n servidor.sh` ✅.
+
 ## Histórico em fila — Integração (1 novo, phase26) ✅ (232/232) · E2E ✅ (76/76)
 Rota recebe histórico de 51 mensagens / 26 clientes, responde 200 sem importar; a fila importa em partes: 25 recebidas + 26 enviadas (inclui enviada pelo celular a cliente @lid); aviso marcado sem erro. Consultas novas do diagnóstico executadas no banco de teste.
 

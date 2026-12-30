@@ -319,7 +319,7 @@ function Chat({ d, quickReplies, perms, onBack }: { d: Detail; quickReplies: { s
                   </div>
                 </div>
               ) : <>
-                {m.media_state ? <MediaView m={m} /> : m.media_type && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type] ?? m.media_type}</p>}
+                {m.media_state ? <MediaView m={m} /> : m.media_type && MEDIA_LABEL[m.media_type] && <p className="mb-1 inline-flex items-center gap-1 rounded bg-black/5 px-2 py-0.5 text-[13px] font-semibold"><Paperclip className="h-3.5 w-3.5" />{MEDIA_LABEL[m.media_type]}</p>}
                 {m.body && !(m.media_type === "document" && m.media_state) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
               </>}
               <p className="mt-0.5 flex items-center justify-end gap-1 text-[11.5px] text-muted">

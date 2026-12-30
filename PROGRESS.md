@@ -264,6 +264,12 @@ Ao conectar (ou reconectar) o número, as conversas recentes que o próprio What
 - Agora: grava e confirma a conexão, depois cria a sessão; na reconexão apaga a sessão antiga; avisos de sessão que não existe mais são descartados (200) em vez de recusados; falha ao criar uma conexão nova não ocupa o limite do plano.
 - Novo painel "Diagnóstico da conexão" (WhatsApp Comercial, administrador): servidor de conexão e versão, endereço de retorno, limite do plano e situação real de cada número no servidor.
 
+## "[secretEncryptedMessage]" nas conversas — ✅ (30/12/2026)
+- Era um aviso interno do WhatsApp (edição criptografada, enquete, cabeçalho de álbum de fotos), não a imagem. Agora esses avisos não aparecem mais na conversa (os antigos foram removidos — migração 0025).
+- Imagens, vídeos e documentos que chegam "embrulhados" (mensagem temporária, visualização única, álbum de várias fotos, documento com legenda) passam a aparecer como imagem/arquivo e são baixados.
+- Tipo que o sistema ainda não mostra aparece como "mensagem não suportada — veja no aplicativo do WhatsApp" (em vez do nome técnico).
+- `servidor.sh diagnostico`: "Tipos de mensagem que o sistema ainda não mostra" e "Imagens, áudios e vídeos recebidos: arquivo guardado x não disponível".
+
 ## Histórico ao conectar mais robusto — ✅ (28/12/2026)
 - O histórico que o WhatsApp manda ao conectar um número (pode ter milhares de mensagens) agora é recebido na hora e importado pela fila em partes (10 clientes por vez, cada parte na sua transação). Antes era importado dentro do próprio aviso: passando de 30 s o servidor Evolution desistia e reenviava o mesmo lote até 10 vezes, travando a importação.
 - Mensagens enviadas pelo celular para clientes identificados só pelo código do WhatsApp (@lid) entram como "enviadas" (antes podiam virar "recebidas" quando o telefone do número ainda não era conhecido).

@@ -353,6 +353,18 @@ diagnostico() {
         left join whatsapp_connections w on w.id = cv.whatsapp_connection_id
        where cv.archived_at is null and not exists (select 1 from messages m where m.conversation_id = cv.id)
        order by cv.created_at desc limit 15"
+  titulo "Tipos de mensagem que o sistema ainda não mostra (últimos 14 dias)"
+  $q "select co.name as empresa, replace(m.media_type,'unsupported:','') as tipo, count(*) as quantidade,
+             to_char(max(m.created_at) at time zone 'America/Belem','DD/MM HH24:MI') as ultima
+        from messages m join companies co on co.id = m.company_id
+       where m.created_at > now() - interval '14 days' and m.media_type like 'unsupported:%'
+       group by co.name, m.media_type order by count(*) desc limit 12"
+  titulo "Imagens, áudios e vídeos recebidos (últimos 7 dias): arquivo guardado x não disponível"
+  $q "select co.name as empresa, m.media_type as tipo, count(*) as total,
+             count(*) filter (where exists (select 1 from company_files f where f.company_id = m.company_id and f.key = 'media/' || m.id)) as guardados
+        from messages m join companies co on co.id = m.company_id
+       where m.created_at > now() - interval '7 days' and m.media_type in ('image','video','audio','document','sticker')
+       group by co.name, m.media_type order by co.name, m.media_type"
   titulo "Erros recentes do servidor de conexão"
   compose logs --tail 300 evolution 2>/dev/null | grep -iE "error|erro|401|refused" | tail -8 | cut -c1-220 || true
   titulo "Recusas do WhatsApp ao conectar número (código: 401 aparelho recusado · 403 número bloqueado · 405/406 bloqueio temporário · 411 WhatsApp desatualizado · 440 conectado em outro lugar)"
