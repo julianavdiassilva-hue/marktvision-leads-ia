@@ -54,7 +54,10 @@
   .plan.hot { border: 2px solid var(--g); box-shadow: 0 24px 50px -24px rgba(0,100,50,.4); }
   .plan .tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: var(--g); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 20px; letter-spacing: .5px; white-space: nowrap; }
   .plan h3 { font-size: 21px; } .plan .for { color: var(--mut); font-size: 14px; min-height: 44px; }
-  .price { font-size: 42px; font-weight: 800; letter-spacing: -1px; margin: 12px 0 0; } .price small { font-size: 16px; font-weight: 500; color: var(--mut); letter-spacing: 0; }
+  .price { font-size: 42px; font-weight: 800; letter-spacing: -1px; margin: 12px 0 0; } .old { color: var(--mut); font-size: 15px; margin-top: 12px; } .old s { color: #8A9A91; }
+  .old + .price { margin-top: 0; }
+  .save { align-self: flex-start; display: inline-block; margin-top: 8px; background: var(--gl); color: var(--gd); font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 20px; }
+  .price small { font-size: 16px; font-weight: 500; color: var(--mut); letter-spacing: 0; }
   .plan ul { list-style: none; padding: 0; margin: 20px 0 26px; display: grid; gap: 9px; font-size: 15px; flex: 1; }
   .plan li { padding-left: 26px; position: relative; } .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--g); font-weight: 800; }
   .plan li.hl { font-weight: 650; }
@@ -174,9 +177,11 @@
       </ul>
       <a class="btn ghost" href="#contato">Contratar Básico</a>
     </div>
-    <div class="plan hot"><div class="tag">IDEAL PARA REDES</div>
+    <div class="plan hot"><div class="tag">PROMOÇÃO · IDEAL PARA REDES</div>
       <h3>Médio</h3><div class="for">Para até 3 unidades com equipes completas.</div>
-      <div class="price">R$ 1.290<small>/mês</small></div>
+      <div class="old">De <s>R$ 1.290</s> por</div>
+      <div class="price">R$ 999<small>/mês</small></div>
+      <div class="save">Economize R$ 291 por mês</div>
       <ul>
         <li class="hl">3 unidades</li>
         <li class="hl">Por unidade: 1 administrador + 4 vendedores</li>
